@@ -19,6 +19,8 @@
  * the same name; no Nordic source code is used in this file.
  */
 
+#include <string.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
@@ -170,12 +172,22 @@ int main(void)
 		settings_load();
 	}
 
-	/* Identity 0 exists by default. Create identity 1; each gets a
-	 * random static address and its own IRK. */
-	uint8_t id = bt_id_create(NULL, NULL);
-	if (id != 1) {
-		LOG_ERR("expected new identity 1, got %d", id);
-		return -EIO;
+	/* Identity 0 exists by default. Create identity 1, unless a
+	 * previous boot already created it and settings restored it
+	 * (creating another would break the two-identity invariant on
+	 * every power cycle after the first). Each created identity
+	 * gets a random static address and its own IRK. */
+	bt_addr_le_t addrs[IDENTITY_COUNT];
+	size_t count = IDENTITY_COUNT;
+
+	bt_id_get(addrs, &count);
+	if (count < IDENTITY_COUNT) {
+		int new_id = bt_id_create(NULL, NULL);
+
+		if (new_id != 1) {
+			LOG_ERR("expected new identity 1, got %d", new_id);
+			return -EIO;
+		}
 	}
 
 	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
