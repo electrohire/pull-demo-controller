@@ -266,6 +266,9 @@ addendum; they wait on the changed-controller decision.
   complete stage by stage.
 - A status note to Brett Barker drafted for Tristen's approval
   (nothing is sent without his approval of the exact text).
+- Zephyr board-support PR (Thread A) submitted 2026-12-05 under
+  tbitcs: zephyrproject-rtos/zephyr#128391. Record:
+  docs/upstream-zephyr-pr.md.
 - PRI stance unchanged throughout: v0.7.0 stays the show firmware
   on the show units. This plan's firmware runs on the spare board
   only, until Tristen says otherwise.
