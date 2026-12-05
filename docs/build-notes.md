@@ -155,6 +155,45 @@ a 5 s one. Closed the same day, before any flash:
 Build-verified only. A deliberate-hang bench test is Stages E/F
 work, alongside claims C4/C5.
 
+## Diagnostic register stream (2026-12-05)
+
+Pre-Stage-F instrument, build-verified only, not flashed. Full
+design in docs/reg-stream.md. The short version:
+
+- `zephyr-app/Kconfig` adds CONFIG_LIFT_REG_STREAM (default n)
+  and CONFIG_LIFT_REG_STREAM_PERIOD_MS (default 100). With the
+  option on, `zephyr-app/src/reg_stream.c` compiles in (wired via
+  target_sources_ifdef in the app CMakeLists): a thread snapshots
+  the RA4M1 ioport PODR (output latch) and PIDR (input state) for
+  ports 0, 1 and 3 straight from the registers (bases 0x40040000 +
+  n * 0x20, PODR at +0x00, PIDR at +0x06, per the RA4M1 CMSIS
+  header) and printk's one text frame per snapshot on the existing
+  SCI9 console, at 10 Hz and on any change in the decoded pin set.
+  The frame carries firmware uptime, the raw registers, and the
+  eleven Iono signals decoded per pin, so a host monitor
+  (tools/regstream_monitor.py, Python standard library only) can
+  timestamp and flag transitions for Stage F's command-to-pin
+  correlation.
+- Product build unchanged, proven not assumed: the tree at
+  bc9402c (before this change) and the product build after it
+  produce a bit-identical zephyr.bin (SHA-256
+  c3377849ac36bdbc6f4dc75b067cc8b7a1e25818c7046ff2b13240316c7480c5),
+  FLASH 159,740 of 240 KB (65.00 percent), RAM 26,608 of 32 KB
+  (81.20 percent). The product .config shows the option not set,
+  the ELF carries no stream format strings, and no reg_stream
+  object is compiled.
+- Stream build (west build with -DCONFIG_LIFT_REG_STREAM=y, build
+  tree ../build-zephyr-regstream): exit 0, FLASH 160,392 of
+  240 KB (65.26 percent), RAM 28,344 of 32 KB (86.50 percent);
+  +652 B FLASH and +1,736 B RAM over the product build (the
+  1536-byte stream thread stack plus its statics). The generated
+  .config shows CONFIG_LIFT_REG_STREAM=y and PERIOD_MS=100, and
+  the frame format strings are present in the ELF.
+- The host monitor was exercised against a pty with synthetic
+  frames: banner passthrough, frame parsing and per-pin transition
+  flagging all verified. It has not run against the board; that is
+  Stage F, which flashes the stream build for its bench session.
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config LIFT_REG_STREAM
+	bool "Diagnostic register stream (PODR/PIDR over the USB console)"
+	default n
+	help
+	  Stream snapshots of the RA4M1 ioport registers (PODR output
+	  latch, PIDR input state) for the ports carrying the Iono
+	  channel pins over the existing USB serial console (SCI9), at
+	  a fixed rate and on any change in the decoded pin set. This
+	  lets a host monitor verify pin states from the silicon's own
+	  registers, independently of the application's variables and
+	  without 12 V on the Iono or a debug probe. Diagnostic only:
+	  leave off in the product build. See docs/reg-stream.md.
+
+config LIFT_REG_STREAM_PERIOD_MS
+	int "Register stream frame period (ms)"
+	default 100
+	depends on LIFT_REG_STREAM
+	help
+	  Period of the fixed-rate register stream frames (100 ms is
+	  10 Hz). A frame is also emitted immediately whenever the
+	  decoded pin set changes, whichever comes first.
+
+source "Kconfig.zephyr"
