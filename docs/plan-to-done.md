@@ -129,8 +129,12 @@ its SDK requirements pinned) is where the product lives:
   controls with the cumulative step box, GO against the corner's
   CHMS ride-height reading, STOP per corner and STOP ALL, release
   all).
+- The test device of record is Tristen's Pixel 6, connected to
+  tower-compute by USB and already in developer mode with USB ADB
+  and Wireless ADB enabled; no phone setup is owed by anyone.
 - Exit proof: the branch builds; the feature is exercised against
-  the bench board in Stage F.
+  the bench board in Stage F, with the branch build installed on
+  the Pixel 6 over ADB from tower-compute.
 
 ## Stage E: Bench bring-up (hardware gate)
 
@@ -162,9 +166,9 @@ USB access; the tower bench boards serve when the tower is on).
   workflows must behave as they did before the Stage C changes;
   any regression blocks this stage's close and is fixed before the
   plan proceeds.
-- Through the CHMS branch on an Android device: both corners
-  connected, independent control of both channels, ride-height
-  driven GO and STOP.
+- Through the CHMS branch on the Pixel 6 (installed over ADB from
+  tower-compute): both corners connected, independent control of
+  both channels, ride-height driven GO and STOP.
 - Power-cycle the board and restart the apps: both bonds hold (C3).
 - Run every claim's falsifier as a test, not a demo: try to make
   C1 to C5 fail, and record what actually happened.
