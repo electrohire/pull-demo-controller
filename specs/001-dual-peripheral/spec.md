@@ -2,7 +2,7 @@
 
 ## Problem
 
-The pull-down lift controller needs one physical box to appear to the
+The Pull-Down Controller needs one physical box to appear to the
 control app as two independent devices, one per car corner (RF and LF),
 because the app's device model, and the customer's naming convention
 (CRP_P_XXXX_RF, CRP_P_XXXX_LF), treat each corner as its own device.
@@ -22,7 +22,7 @@ above it.
   sample (upstream Zephyr's `peripheral_identity` sample cycles one identity
   at a time and is not the base). Per-identity bonding is not in either
   sample; it is this project's own addition (R3).
-- Phase 2 ports the lift controller onto this platform: one GATT console
+- Phase 2 ports the Pull-Down Controller firmware onto this platform: one GATT console
   service per identity, the existing auth gate per identity, and an Iono
   driver for the two motor channels (relays DO1-DO3 and DO4-DO6, limit
   inputs DI1/DI2 and DI4/DI5, limits-enable jumper on DI3).
@@ -53,8 +53,8 @@ above it.
   the Zephyr multi-identity application; R1-R3 demonstrated against the
   Device Admin app on macOS. Stock bridge restore procedure proven on
   the same board.
-- Phase 2: Lift port. R4-R5, bench tested with motors, per the lift
-  controller test checklist discipline.
+- Phase 2: Pull-down port. R4-R5, bench tested with motors, per the
+  Pull-Down Controller test checklist discipline.
 - Phase 3: Upstream contribution. Board devicetree/documentation and a
   sample, pull requested to zephyrproject-rtos/zephyr; any ESP-IDF gap
   found in Phase 1 reported or pull requested to espressif/esp-idf.

@@ -194,6 +194,47 @@ design in docs/reg-stream.md. The short version:
   flagging all verified. It has not run against the board; that is
   Stage F, which flashes the stream build for its bench session.
 
+## Rename pass (2026-12-05)
+
+The project is renamed Pull-Down Controller (owner order,
+2026-12-04). The GitHub repo is electrohire/pull-demo-controller;
+the local clone moved to
+`~/workspace/akash-lift/route-b/pull-demo-controller`.
+
+- `src/lift.cpp` / `src/lift.h` are now `src/pull_down.cpp` /
+  `src/pull_down.h`; the `lift_*` adapter API is `pull_down_*`;
+  `LIFT_IDENTITY_COUNT`, `LIFT_FW_VERSION` and
+  `LIFT_TARGET_NAME` are `PULL_DOWN_*`; the log module is
+  `pull_down_terminal`.
+- `CONFIG_LIFT_REG_STREAM` and `CONFIG_LIFT_REG_STREAM_PERIOD_MS`
+  are `CONFIG_PULL_DOWN_REG_STREAM` and
+  `CONFIG_PULL_DOWN_REG_STREAM_PERIOD_MS`.
+- The settings subtree is renamed `lift/` -> `pulldown/` (keys
+  `pulldown/<id>/runout`, `pulldown/<id>/code`). Consequence:
+  per-identity run timeouts and changed access codes stored
+  under the old keys are not read by the renamed build; both
+  identities come up on factory defaults (60,000 ms, code 0001)
+  at the first boot of the renamed build and store under the
+  new keys from then on. Bonds are unaffected: they live under
+  the `bt/` subtree, which is unchanged.
+- `docs/lift-port.md` is now `docs/pull-down-port.md`.
+  Historical records (the bench log, the dated sections above,
+  findings-2026-12-04.md) keep their original wording.
+- Builds after the rename (same west loop): product FLASH
+  160,204 of 240 KB, RAM 27,048 of 32 KB. Against the
+  pre-rename tree built the same day (160,188 / 27,048):
+  FLASH +16 B, exactly the growth of the renamed string
+  literals (settings key format +4, subtree name +4, log
+  module name +4, one log string +4); RAM unchanged.
+  Register-stream build: FLASH 160,856, RAM 28,784; the
+  stream's cost over the product build is unchanged at
+  +652 B FLASH and +1,736 B RAM. The product ELF carries no
+  stream format strings and its .config shows the option not
+  set; the stream build's .config shows
+  CONFIG_PULL_DOWN_REG_STREAM=y, and the host monitor still
+  passes its pty check (banner passthrough, frame parsing,
+  transition flagging).
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over

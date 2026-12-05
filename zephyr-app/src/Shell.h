@@ -1,8 +1,8 @@
 /*
-  Shell.h - a small POSIX-like command shell for the Lift Controller.
+  Shell.h - a small POSIX-like command shell for the Pull-Down Controller.
 
   Zephyr port copy for the Route B dual-peripheral app. This file is the
-  portable core from the lift controller firmware (Shell.h in that repo),
+  portable core from the Pull-Down Controller firmware (Shell.h in that repo),
   carried over unchanged except for ONE change, marked PORT below: the
   access-gate session state (authed flag and failed-attempt counter)
   lives in the Shell struct instead of file-static globals, because this

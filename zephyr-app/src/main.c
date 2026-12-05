@@ -9,7 +9,7 @@
  * Identity 0 advertises as the RF corner, identity 1 as the LF corner.
  * Each identity has its own advertiser, its own bonding, and its own
  * connection. A write to the console characteristic is routed by the
- * connection's identity to that identity's lift channel (lift.cpp):
+ * connection's identity to that identity's pull-down channel (pull_down.cpp):
  * identity 0 drives the RF motor channel, identity 1 the LF channel.
  * The GATT database itself is shared (that is how Zephyr works);
  * session independence comes from the separate connections.
@@ -33,11 +33,11 @@
 #include <zephyr/sys/reboot.h>
 #include <zephyr/task_wdt/task_wdt.h>
 
-#include "lift.h"
+#include "pull_down.h"
 
 LOG_MODULE_REGISTER(dual_peripheral, LOG_LEVEL_INF);
 
-#define IDENTITY_COUNT LIFT_IDENTITY_COUNT
+#define IDENTITY_COUNT PULL_DOWN_IDENTITY_COUNT
 
 /* The shipping Arduino build's watchdog timeout (WATCHDOG_TIMEOUT
  * in its boardConf.h). Both task watchdog channels use it. */
@@ -48,7 +48,7 @@ static int wdt_main_channel = -1;
 
 /* Task watchdog expiry, called from the subsystem's timer (ISR)
  * context: drive all six relays off first (plain GPIO writes in
- * lift.cpp, nothing that waits on the hung code), then reset. If
+ * pull_down.cpp, nothing that waits on the hung code), then reset. If
  * the hang stops the timer itself, the subsystem's hardware
  * fallback (the RA watchdog) is no longer fed and resets the SoC
  * on its own, which drops the relays the same way. */
@@ -56,14 +56,14 @@ static void watchdog_expired(int channel_id, void *user_data)
 {
 	(void)channel_id;
 	(void)user_data;
-	lift_watchdog_trip();
+	pull_down_watchdog_trip();
 	sys_reboot(SYS_REBOOT_COLD);
 }
 
 /* ------------------------------------------------------------------ */
-/* Console service: the lift terminal. RX carries command lines from  */
+/* Console service: the pull-down terminal. RX carries command lines from  */
 /* the central, TX notifies reply lines back, and both are routed by  */
-/* the connection's identity to that identity's lift channel. The     */
+/* the connection's identity to that identity's pull-down channel. The     */
 /* characteristics require an encrypted link, as in the shipping      */
 /* firmware.                                                          */
 /* ------------------------------------------------------------------ */
@@ -82,14 +82,14 @@ static ssize_t console_write(struct bt_conn *conn,
 	if (err || info.id >= IDENTITY_COUNT) {
 		return len;
 	}
-	return lift_on_write(info.id, conn, (const uint8_t *)buf, len);
+	return pull_down_on_write(info.id, conn, (const uint8_t *)buf, len);
 }
 
 static void console_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
 {
 	(void)attr;
 	if (value == BT_GATT_CCC_NOTIFY) {
-		lift_on_ccc_changed();
+		pull_down_on_ccc_changed();
 	}
 }
 
@@ -121,7 +121,7 @@ BT_GATT_SERVICE_DEFINE(console_svc,
 static int start_advertising(uint8_t id)
 {
 	struct bt_le_ext_adv *adv = advertisers[id];
-	const char *name = lift_identity_name(id);
+	const char *name = pull_down_identity_name(id);
 
 	struct bt_data ad[] = {
 		BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
@@ -219,7 +219,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	}
 	if (bt_conn_get_info(conn, &info) == 0) {
 		LOG_INF("connected: identity %u", info.id);
-		lift_on_connect(info.id, conn);
+		pull_down_on_connect(info.id, conn);
 	}
 }
 
@@ -230,7 +230,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	if (bt_conn_get_info(conn, &info) == 0 && info.id < IDENTITY_COUNT) {
 		LOG_INF("disconnected: identity %u (reason %u)", info.id, reason);
 		/* Stop this identity's motor before anything else. */
-		lift_on_disconnect(info.id);
+		pull_down_on_disconnect(info.id);
 		/* Restart this identity's advertising, deferred off
 		 * the callback (see the restart block above). */
 		adv_restart_tries[info.id] = 0;
@@ -251,10 +251,10 @@ int main(void)
 	int err;
 
 	/* Relays idle off and limit inputs live before Bluetooth. */
-	lift_gpio_init();
+	pull_down_gpio_init();
 
 	/* Arm the task watchdog before anything that can hang. Two
-	 * channels at the shipping build's 5 s timeout: the lift
+	 * channels at the shipping build's 5 s timeout: the pull-down
 	 * channel, fed by the limit poll on the system workqueue
 	 * (which also carries the motor sequencing and run timeout),
 	 * and the main channel, fed by the supervision loop at the
@@ -268,13 +268,13 @@ int main(void)
 		LOG_ERR("task watchdog init failed (%d)", err);
 	}
 
-	int lift_wdt_channel = task_wdt_add(WATCHDOG_TIMEOUT_MS,
+	int pull_down_wdt_channel = task_wdt_add(WATCHDOG_TIMEOUT_MS,
 					    watchdog_expired, NULL);
 
-	if (lift_wdt_channel < 0) {
-		LOG_ERR("lift watchdog channel failed (%d)", lift_wdt_channel);
+	if (pull_down_wdt_channel < 0) {
+		LOG_ERR("pull-down watchdog channel failed (%d)", pull_down_wdt_channel);
 	} else {
-		lift_watchdog_arm(lift_wdt_channel);
+		pull_down_watchdog_arm(pull_down_wdt_channel);
 	}
 
 	wdt_main_channel = task_wdt_add(WATCHDOG_TIMEOUT_MS,
@@ -283,11 +283,11 @@ int main(void)
 		LOG_ERR("main watchdog channel failed (%d)", wdt_main_channel);
 	}
 
-	/* Hand the lift adapter the TX attribute it notifies on. */
+	/* Hand the pull-down adapter the TX attribute it notifies on. */
 	for (size_t i = 0; i < console_svc.attr_count; i++) {
 		if (bt_uuid_cmp(console_svc.attrs[i].uuid,
 				&console_tx_uuid.uuid) == 0) {
-			lift_bind_tx(&console_svc.attrs[i]);
+			pull_down_bind_tx(&console_svc.attrs[i]);
 			break;
 		}
 	}
@@ -327,7 +327,7 @@ int main(void)
 
 	/* Per-identity run timeouts and access codes, now that the
 	 * identities exist and settings are loaded. */
-	lift_settings_init();
+	pull_down_settings_init();
 
 	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
 		err = create_advertiser(i);

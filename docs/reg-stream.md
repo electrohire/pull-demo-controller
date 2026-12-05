@@ -8,7 +8,7 @@ lands on the ESP32 bridge; the RA4M1's SWD is a separate header).
 
 ## What it is
 
-With `CONFIG_LIFT_REG_STREAM=y`, a dedicated thread in the Zephyr
+With `CONFIG_PULL_DOWN_REG_STREAM=y`, a dedicated thread in the Zephyr
 app (`zephyr-app/src/reg_stream.c`) snapshots three registers per
 port for the ports carrying the Iono channel pins (ports 0, 1 and
 3 on the RA4M1):
@@ -21,7 +21,7 @@ port for the ports carrying the Iono channel pins (ports 0, 1 and
 Frames are plain text, one line per snapshot, on the existing
 console (SCI9 through the ESP32 bridge; the board enumerates as a
 ttyACM on the host). A frame is emitted at a fixed 10 Hz
-(`CONFIG_LIFT_REG_STREAM_PERIOD_MS`, default 100 ms) and
+(`CONFIG_PULL_DOWN_REG_STREAM_PERIOD_MS`, default 100 ms) and
 immediately (within the 10 ms poll cadence) whenever the decoded
 pin set changes:
 
@@ -31,7 +31,7 @@ REG t=123456 PODR0=0000 PIDR0=4005 PODR1=0003 PIDR1=0790 PODR3=0000 PIDR3=0000 D
 
 `t` is firmware uptime in milliseconds. The register values are
 hex. The decoded section lists the eleven Iono signals from
-docs/lift-port.md: outputs DO1..DO6 decoded from PODR (DO1 P101,
+docs/pull-down-port.md: outputs DO1..DO6 decoded from PODR (DO1 P101,
 DO2 P100, DO3 P107, DO4 P111, DO5 P112, DO6 P304), inputs
 DI1..DI5 decoded from PIDR (DI1 P014, DI2 P000, DI3 P001, the
 shared limits-enable, DI4 P002, DI5 P104).
@@ -71,8 +71,8 @@ untouched. Enable it on the build line:
 ```
 west build -b arduino_uno_r4@wifi -p always \
     -d ../build-zephyr-regstream \
-    ../uno-r4-wifi-dual-ble-peripheral/zephyr-app \
-    -- -DCONFIG_LIFT_REG_STREAM=y
+    ../pull-demo-controller/zephyr-app \
+    -- -DCONFIG_PULL_DOWN_REG_STREAM=y
 ```
 
 ## Host monitor

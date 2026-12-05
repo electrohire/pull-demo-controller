@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * Lift terminal adapter for the Route B dual-peripheral app.
+ * Pull-down terminal adapter for the Route B dual-peripheral app.
  *
- * This is the Zephyr equivalent of the Arduino adapter in the lift
- * controller firmware (BLEControl.h + MotorControl.h + Settings.h +
+ * This is the Zephyr equivalent of the Arduino adapter in the Pull-Down
+ * Controller firmware (BLEControl.h + MotorControl.h + Settings.h +
  * the sketch's ShellOps wiring). The terminal core is Shell.h, carried
  * over from that firmware; this file supplies its platform ops for two
  * channels, one per BLE identity:
@@ -46,7 +46,7 @@
 #include <zephyr/task_wdt/task_wdt.h>
 #include <zephyr/logging/log.h>
 
-#include "lift.h"
+#include "pull_down.h"
 
 /* Shell.h uses strncasecmp (the RUNOUT=<ms> legacy form); under
  * Zephyr's libc it is declared in <strings.h>, not <string.h>. */
@@ -54,10 +54,10 @@
 
 #include "Shell.h"
 
-LOG_MODULE_REGISTER(lift_terminal, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(pull_down_terminal, LOG_LEVEL_INF);
 
-#define LIFT_FW_VERSION "0.1.0"
-#define LIFT_TARGET_NAME "uno-r4-wifi"
+#define PULL_DOWN_FW_VERSION "0.1.0"
+#define PULL_DOWN_TARGET_NAME "uno-r4-wifi"
 
 #define RUNOUT_DEFAULT_MS 60000
 #define RUNOUT_MIN_MS 1000
@@ -72,14 +72,14 @@ LOG_MODULE_REGISTER(lift_terminal, LOG_LEVEL_INF);
  * per identity with the passwd command; stored in settings. */
 #define FACTORY_CODE "0001"
 
-static const char *const identity_names[LIFT_IDENTITY_COUNT] = {
+static const char *const identity_names[PULL_DOWN_IDENTITY_COUNT] = {
 	"CRP_P_0001_RF",
 	"CRP_P_0001_LF",
 };
 
-const char *lift_identity_name(uint8_t id)
+const char *pull_down_identity_name(uint8_t id)
 {
-	return id < LIFT_IDENTITY_COUNT ? identity_names[id] : "";
+	return id < PULL_DOWN_IDENTITY_COUNT ? identity_names[id] : "";
 }
 
 /* ------------------------------------------------------------------ */
@@ -142,7 +142,7 @@ struct Channel {
 	struct k_work_delayable greet_work;
 };
 
-static Channel channels[LIFT_IDENTITY_COUNT];
+static Channel channels[PULL_DOWN_IDENTITY_COUNT];
 static bool limits_enabled; /* DI3 jumper fitted (shared) */
 static char device_serial[24] = "CRPL-000000000000";
 
@@ -318,7 +318,7 @@ static void runout_work_handler(struct k_work *work)
 }
 
 /* ------------------------------------------------------------------ */
-/* Task watchdog: main() owns the channels; the lift channel is fed   */
+/* Task watchdog: main() owns the channels; the pull-down channel is fed   */
 /* from the limit poll below. The trip action is deliberately not     */
 /* relays_off() on a channel: that path is for orderly stops. The     */
 /* trip runs in the task watchdog's timer (ISR) context, after the    */
@@ -329,12 +329,12 @@ static void runout_work_handler(struct k_work *work)
 
 static int wdt_channel = -1;
 
-void lift_watchdog_arm(int channel_id)
+void pull_down_watchdog_arm(int channel_id)
 {
 	wdt_channel = channel_id;
 }
 
-void lift_watchdog_trip(void)
+void pull_down_watchdog_trip(void)
 {
 	gpio_pin_set_dt(&rf_pwr, 0);
 	gpio_pin_set_dt(&rf_fwd, 0);
@@ -397,7 +397,7 @@ static struct k_work_delayable poll_work;
 
 static void poll_work_handler(struct k_work *work)
 {
-	/* The poll is the lift channel's watchdog feed point: it runs
+	/* The poll is the pull-down channel's watchdog feed point: it runs
 	 * on the same system workqueue as the motor sequencing and
 	 * run timeout work, so if that queue wedges, the feeds stop
 	 * and the channel expires. */
@@ -432,18 +432,18 @@ static void poll_work_handler(struct k_work *work)
 
 /* ------------------------------------------------------------------ */
 /* Settings: per-identity run timeout and access code.                */
-/* Keys: lift/<id>/runout (uint32 ms), lift/<id>/code (17 bytes).     */
+/* Keys: pulldown/<id>/runout (uint32 ms), pulldown/<id>/code (17 bytes). */
 /* ------------------------------------------------------------------ */
 
 static void settings_key(char *buf, size_t size, uint8_t id, const char *leaf)
 {
-	snprintk(buf, size, "lift/%u/%s", id, leaf);
+	snprintk(buf, size, "pulldown/%u/%s", id, leaf);
 }
 
 static int settings_load_cb(const char *key, size_t len,
 			    settings_read_cb read_cb, void *cb_arg, void *param)
 {
-	/* key is relative to "lift/": "<id>/runout" or "<id>/code". */
+	/* key is relative to "pulldown/": "<id>/runout" or "<id>/code". */
 	if ((key[0] != '0' && key[0] != '1') || key[1] != '/' || key[2] == 0) {
 		return 0;
 	}
@@ -569,13 +569,13 @@ static const char *op_name(void *ctx)
 static const char *op_version(void *ctx)
 {
 	(void)ctx;
-	return LIFT_FW_VERSION;
+	return PULL_DOWN_FW_VERSION;
 }
 
 static const char *op_target(void *ctx)
 {
 	(void)ctx;
-	return LIFT_TARGET_NAME;
+	return PULL_DOWN_TARGET_NAME;
 }
 
 static const char *op_serial(void *ctx)
@@ -630,10 +630,10 @@ static void shell_emit(void *ctx, const char *line)
 }
 
 /* ------------------------------------------------------------------ */
-/* Adapter entry points (lift.h)                                      */
+/* Adapter entry points (pull_down.h)                                      */
 /* ------------------------------------------------------------------ */
 
-void lift_gpio_init(void)
+void pull_down_gpio_init(void)
 {
 	static const struct gpio_dt_spec *const relays[] = {
 		&rf_pwr, &rf_fwd, &rf_bck, &lf_pwr, &lf_fwd, &lf_bck,
@@ -648,7 +648,7 @@ void lift_gpio_init(void)
 	channels[1].rly_fwd = &lf_fwd;
 	channels[1].rly_bck = &lf_bck;
 
-	for (size_t i = 0; i < LIFT_IDENTITY_COUNT; i++) {
+	for (size_t i = 0; i < PULL_DOWN_IDENTITY_COUNT; i++) {
 		Channel *ch = &channels[i];
 
 		ch->runout_ms = RUNOUT_DEFAULT_MS;
@@ -690,17 +690,17 @@ void lift_gpio_init(void)
 	k_work_schedule(&poll_work, K_MSEC(INPUT_POLL_MS));
 }
 
-void lift_bind_tx(const struct bt_gatt_attr *attr)
+void pull_down_bind_tx(const struct bt_gatt_attr *attr)
 {
 	tx_attr = attr;
 }
 
-void lift_settings_init(void)
+void pull_down_settings_init(void)
 {
 	/* Serial from identity 0's address, the board identity, in the
 	 * CRPL-<12 hex> form the Arduino build derives from its MAC. */
-	bt_addr_le_t addrs[LIFT_IDENTITY_COUNT];
-	size_t count = LIFT_IDENTITY_COUNT;
+	bt_addr_le_t addrs[PULL_DOWN_IDENTITY_COUNT];
+	size_t count = PULL_DOWN_IDENTITY_COUNT;
 
 	bt_id_get(addrs, &count);
 	if (count > 0) {
@@ -712,9 +712,9 @@ void lift_settings_init(void)
 			 a->val[2], a->val[1], a->val[0]);
 	}
 
-	settings_load_subtree_direct("lift", settings_load_cb, NULL);
+	settings_load_subtree_direct("pulldown", settings_load_cb, NULL);
 
-	for (size_t i = 0; i < LIFT_IDENTITY_COUNT; i++) {
+	for (size_t i = 0; i < PULL_DOWN_IDENTITY_COUNT; i++) {
 		Channel *ch = &channels[i];
 		ShellOps ops = {};
 
@@ -740,9 +740,9 @@ void lift_settings_init(void)
 	}
 }
 
-void lift_on_connect(uint8_t id, struct bt_conn *conn)
+void pull_down_on_connect(uint8_t id, struct bt_conn *conn)
 {
-	if (id >= LIFT_IDENTITY_COUNT) {
+	if (id >= PULL_DOWN_IDENTITY_COUNT) {
 		return;
 	}
 	Channel *ch = &channels[id];
@@ -758,9 +758,9 @@ void lift_on_connect(uint8_t id, struct bt_conn *conn)
 	greet_if_ready(ch);
 }
 
-void lift_on_disconnect(uint8_t id)
+void pull_down_on_disconnect(uint8_t id)
 {
-	if (id >= LIFT_IDENTITY_COUNT) {
+	if (id >= PULL_DOWN_IDENTITY_COUNT) {
 		return;
 	}
 	Channel *ch = &channels[id];
@@ -778,17 +778,17 @@ void lift_on_disconnect(uint8_t id)
 	}
 }
 
-void lift_on_ccc_changed(void)
+void pull_down_on_ccc_changed(void)
 {
-	for (size_t i = 0; i < LIFT_IDENTITY_COUNT; i++) {
+	for (size_t i = 0; i < PULL_DOWN_IDENTITY_COUNT; i++) {
 		greet_if_ready(&channels[i]);
 	}
 }
 
-ssize_t lift_on_write(uint8_t id, struct bt_conn *conn,
+ssize_t pull_down_on_write(uint8_t id, struct bt_conn *conn,
 		      const uint8_t *data, uint16_t len)
 {
-	if (id >= LIFT_IDENTITY_COUNT) {
+	if (id >= PULL_DOWN_IDENTITY_COUNT) {
 		return len;
 	}
 	Channel *ch = &channels[id];

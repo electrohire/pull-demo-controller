@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
-config LIFT_REG_STREAM
+config PULL_DOWN_REG_STREAM
 	bool "Diagnostic register stream (PODR/PIDR over the USB console)"
 	default n
 	help
@@ -13,10 +13,10 @@ config LIFT_REG_STREAM
 	  without 12 V on the Iono or a debug probe. Diagnostic only:
 	  leave off in the product build. See docs/reg-stream.md.
 
-config LIFT_REG_STREAM_PERIOD_MS
+config PULL_DOWN_REG_STREAM_PERIOD_MS
 	int "Register stream frame period (ms)"
 	default 100
-	depends on LIFT_REG_STREAM
+	depends on PULL_DOWN_REG_STREAM
 	help
 	  Period of the fixed-rate register stream frames (100 ms is
 	  10 Hz). A frame is also emitted immediately whenever the

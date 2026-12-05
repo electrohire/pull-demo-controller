@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Diagnostic register stream (CONFIG_LIFT_REG_STREAM, default off).
+ * Diagnostic register stream (CONFIG_PULL_DOWN_REG_STREAM, default off).
  *
  * A dedicated thread snapshots the RA4M1 ioport registers for the
  * ports carrying the Iono channel pins and prints one text frame
  * per snapshot on the existing USB serial console (SCI9, through
  * the ESP32 bridge). Frames go out at a fixed rate
- * (CONFIG_LIFT_REG_STREAM_PERIOD_MS, 100 ms = 10 Hz by default)
+ * (CONFIG_PULL_DOWN_REG_STREAM_PERIOD_MS, 100 ms = 10 Hz by default)
  * and immediately whenever the decoded pin set changes.
  *
  * The values are read straight from the silicon: PODR is the port
@@ -22,7 +22,7 @@
  * 0x00 (low half of PCNTR1); PIDR is the 16-bit register at offset
  * 0x06 (high half of PCNTR2).
  *
- * Pin assignment (docs/lift-port.md): the Iono signals live on
+ * Pin assignment (docs/pull-down-port.md): the Iono signals live on
  * ports 0, 1 and 3.
  *   DO1 P101, DO2 P100, DO3 P107, DO4 P111, DO5 P112, DO6 P304
  *   DI1 P014, DI2 P000, DI3 P001 (shared limits-enable),
@@ -40,10 +40,10 @@
 #define PIDR_OFFSET 0x06u
 
 /* Poll cadence for change detection; frames are emitted on change
- * or every CONFIG_LIFT_REG_STREAM_PERIOD_MS, whichever is first. */
+ * or every CONFIG_PULL_DOWN_REG_STREAM_PERIOD_MS, whichever is first. */
 #define POLL_MS 10
 
-/* Let main() run lift_gpio_init() before the first frame, so the
+/* Let main() run pull_down_gpio_init() before the first frame, so the
  * stream starts from configured pins rather than reset state. */
 #define START_DELAY_MS 250
 
@@ -146,7 +146,7 @@ static void reg_stream_thread(void *arg1, void *arg2, void *arg3)
 
 		take_snapshot(&cur);
 		if (!have_prev || cur.decoded != prev.decoded ||
-		    (now - last_emit) >= CONFIG_LIFT_REG_STREAM_PERIOD_MS) {
+		    (now - last_emit) >= CONFIG_PULL_DOWN_REG_STREAM_PERIOD_MS) {
 			emit_frame(&cur, now);
 			prev = cur;
 			have_prev = true;

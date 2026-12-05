@@ -1,14 +1,19 @@
-# Lift firmware port (Stage B)
+# Pull-Down firmware port (Stage B)
 
-The Zephyr app now carries the shipping lift controller's behavior
-(v0.7.0 semantics, from the lift-controller repo) per Bluetooth
+The Zephyr app now carries the shipping Pull-Down Controller's behavior
+(v0.7.0 semantics, from the pull-demo-controller repo) per Bluetooth
 identity: identity 0 is the RF corner, identity 1 is the LF corner,
 both on the one Iono board. This page records the pin mapping, the
 terminal cross-check against the v0.7.0 terminal documentation, and
 the deliberate deviations. Bench proof of the behavior is Stages E
 and F; this stage is build-verified only.
 
-Sources of truth used for the port: the lift repo's
+(Renamed 2026-12-05: this file was docs/lift-port.md, the
+adapter was src/lift.cpp, and the settings keys cited below
+were lift/<id>/...; all are pull-down names now. See the
+rename section of docs/build-notes.md.)
+
+Sources of truth used for the port: the firmware repo's
 `docs/TERMINAL.md`, `docs/BLE-INTERFACE.md`, `docs/SECURITY.md`,
 `docs/PORTING.md`, the sketch and headers (`Shell.h`,
 `MotorControl.h`, `Settings.h`, `BLEControl.h`, `Iono.h`, `Iono.cpp`,
@@ -16,13 +21,13 @@ Sources of truth used for the port: the lift repo's
 
 ## Structure
 
-- `zephyr-app/src/Shell.h` is the lift repo's terminal core carried
+- `zephyr-app/src/Shell.h` is the firmware repo's terminal core carried
   over unchanged except one patch, documented in the file: the
   access-gate session state (authed flag, failure count) moved from
   file-static globals into the `Shell` struct, because two terminal
   sessions run at once here, one per identity. Command parsing,
   replies, history and the gate itself are the original code.
-- `zephyr-app/src/lift.cpp` is the Zephyr adapter behind the core's
+- `zephyr-app/src/pull_down.cpp` is the Zephyr adapter behind the core's
   ops table, mirroring the Arduino `BLEControl.h` + `MotorControl.h`
   + `Settings.h` wiring: GPIO, motor sequencing on delayed work,
   limit polling with the Iono debounce intervals, per-identity
@@ -81,7 +86,7 @@ DI3 HIGH means limits are enforced.
 | DI6 | Unused | D3 | P105 |
 
 All six relay outputs are configured and driven off in
-`lift_gpio_init()`, which runs before Bluetooth is enabled.
+`pull_down_gpio_init()`, which runs before Bluetooth is enabled.
 
 ## Safety semantics (spec R4, R5)
 
@@ -95,8 +100,8 @@ Carried over exactly from v0.7.0:
 - DI3 is the shared limits-enable jumper: without it, limits
   display but never gate motion, on either channel.
 - Run timeout is per identity: command-settable through `runout
-  set`, stored per identity in settings (keys `lift/0/runout`,
-  `lift/1/runout`), 60,000 ms factory default, armed when the power
+  set`, stored per identity in settings (keys `pulldown/0/runout`,
+  `pulldown/1/runout`), 60,000 ms factory default, armed when the power
   relay turns on, exactly as the Arduino build arms it.
 - Direction changes sequence through a stop with about 0.5 s of
   dead time before the other direction's relays engage (500 ms in
@@ -117,7 +122,7 @@ the unit number in each board's own `CRP_LIFT_XXXX` name, and the
 Route B board's system id is 0001 for both of its identities. The
 code is changeable per identity with `passwd` (4 to 16 characters,
 no spaces) and stored per identity in settings (keys
-`lift/0/code`, `lift/1/code`). Gate behavior is the terminal
+`pulldown/0/code`, `pulldown/1/code`). Gate behavior is the terminal
 core's own: five failed attempts lock the session until reconnect,
 disconnect re-locks, and the gate refuses motion commands (`fwd`,
 `bck`) and settings changes (`runout set`, `passwd`, `simlimit`)
@@ -168,13 +173,13 @@ Deliberate deviations, each justified:
 5. **Task watchdog.** The Arduino build runs a 5 s watchdog
    (`WATCHDOG_TIMEOUT` in `boardConf.h`). The port runs Zephyr's
    task watchdog subsystem at the same 5 s timeout, with two
-   channels: the lift channel, fed by the 5 ms limit poll (the
+   channels: the pull-down channel, fed by the 5 ms limit poll (the
    poll, the motor sequencing and the run timeout all run on the
    system workqueue, so a wedged queue starves it), and the main
    channel, fed by the supervision loop the main thread runs after
    startup. On expiry the callback runs in the subsystem's timer
    (ISR) context: it drives all six relay outputs off with plain
-   GPIO writes (`lift_watchdog_trip()`; no locks, no work items,
+   GPIO writes (`pull_down_watchdog_trip()`; no locks, no work items,
    nothing that waits on the hung code), then resets with
    `sys_reboot`. The RA hardware watchdog is the subsystem's
    fallback layer (the app overlay enables the `&wdt` node for
