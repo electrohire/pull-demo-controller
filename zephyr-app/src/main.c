@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 /*
- * Two BLE peripheral identities on one Arduino UNO R4 WiFi.
+ * One BLE peripheral identity on one Arduino UNO R4 WiFi, serving
+ * two motor corners over a single connection (Spec 002).
  *
  * The RA4M1 runs this Zephyr application and Zephyr's Bluetooth host.
  * The ESP32-S3 runs controller-only HCI firmware (see ../esp32-controller)
  * and is reached over the board's SCI1 UART link.
  *
- * Identity 0 advertises as the RF corner, identity 1 as the LF corner.
- * Each identity has its own advertiser, its own bonding, and its own
- * connection. A write to the console characteristic is routed by the
- * connection's identity to that identity's pull-down channel (pull_down.cpp):
- * identity 0 drives the RF motor channel, identity 1 the LF channel.
- * The GATT database itself is shared (that is how Zephyr works);
- * session independence comes from the separate connections.
+ * The board advertises as CRP_P_0001 on identity 0 and holds one
+ * connection. The connection carries one terminal whose commands
+ * name their corner (pull_down.cpp): corner RF drives relays
+ * DO1-DO3, corner LF drives DO4-DO6, each with its own
+ * authenticated session on the one link. Spec 001's two-identity
+ * design, which needed two simultaneous connections to one central,
+ * was superseded after the ESP32-S3 controller defect recorded in
+ * the bench log (sections 14 and 15) falsified that path.
  *
- * Written from scratch against the Zephyr Bluetooth APIs. The config
- * pattern (BT_ID_MAX == BT_EXT_ADV_MAX_ADV_SET == BT_MAX_CONN) follows
- * the multi-identity design documented by Nordic's sdk-nrf sample of
- * the same name; no Nordic source code is used in this file.
+ * Written from scratch against the Zephyr Bluetooth APIs.
  */
 
 #include <string.h>
@@ -35,15 +34,13 @@
 
 #include "pull_down.h"
 
-LOG_MODULE_REGISTER(dual_peripheral, LOG_LEVEL_INF);
-
-#define IDENTITY_COUNT PULL_DOWN_IDENTITY_COUNT
+LOG_MODULE_REGISTER(pull_down_controller, LOG_LEVEL_INF);
 
 /* The shipping Arduino build's watchdog timeout (WATCHDOG_TIMEOUT
  * in its boardConf.h). Both task watchdog channels use it. */
 #define WATCHDOG_TIMEOUT_MS 5000
 
-static struct bt_le_ext_adv *advertisers[IDENTITY_COUNT];
+static struct bt_le_ext_adv *advertiser;
 static int wdt_main_channel = -1;
 
 /* Task watchdog expiry, called from the subsystem's timer (ISR)
@@ -61,11 +58,9 @@ static void watchdog_expired(int channel_id, void *user_data)
 }
 
 /* ------------------------------------------------------------------ */
-/* Console service: the pull-down terminal. RX carries command lines from  */
-/* the central, TX notifies reply lines back, and both are routed by  */
-/* the connection's identity to that identity's pull-down channel. The     */
-/* characteristics require an encrypted link, as in the shipping      */
-/* firmware.                                                          */
+/* Console service: the pull-down terminal. RX carries command lines */
+/* from the central, TX notifies reply lines back. The characteristics */
+/* require an encrypted link, as in the shipping firmware.          */
 /* ------------------------------------------------------------------ */
 
 static ssize_t console_write(struct bt_conn *conn,
@@ -73,16 +68,10 @@ static ssize_t console_write(struct bt_conn *conn,
 			     const void *buf, uint16_t len,
 			     uint16_t offset, uint8_t flags)
 {
-	struct bt_conn_info info;
-	int err = bt_conn_get_info(conn, &info);
-
 	(void)attr;
 	(void)offset;
 	(void)flags;
-	if (err || info.id >= IDENTITY_COUNT) {
-		return len;
-	}
-	return pull_down_on_write(info.id, conn, (const uint8_t *)buf, len);
+	return pull_down_on_write(conn, (const uint8_t *)buf, len);
 }
 
 static void console_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
@@ -118,47 +107,46 @@ BT_GATT_SERVICE_DEFINE(console_svc,
 /* Advertising                                                         */
 /* ------------------------------------------------------------------ */
 
-static int start_advertising(uint8_t id)
+static int start_advertising(void)
 {
-	struct bt_le_ext_adv *adv = advertisers[id];
-	const char *name = pull_down_identity_name(id);
+	const char *name = pull_down_board_name();
 
 	struct bt_data ad[] = {
 		BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
 		BT_DATA(BT_DATA_NAME_COMPLETE, name, strlen(name)),
 	};
 
-	int err = bt_le_ext_adv_set_data(adv, ad, ARRAY_SIZE(ad), NULL, 0);
+	int err = bt_le_ext_adv_set_data(advertiser, ad, ARRAY_SIZE(ad), NULL, 0);
 	if (err) {
-		LOG_ERR("identity %u: set adv data failed (%d)", id, err);
+		LOG_ERR("set adv data failed (%d)", err);
 		return err;
 	}
 
-	err = bt_le_ext_adv_start(adv, NULL);
+	err = bt_le_ext_adv_start(advertiser, NULL);
 	if (err) {
-		LOG_ERR("identity %u: adv start failed (%d)", id, err);
+		LOG_ERR("adv start failed (%d)", err);
 		return err;
 	}
 
-	LOG_INF("identity %u advertising as %s", id, name);
+	LOG_INF("advertising as %s", name);
 	return 0;
 }
 
-static int create_advertiser(uint8_t id)
+static int create_advertiser(void)
 {
 	struct bt_le_adv_param param =
 		BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONN,
 				     BT_GAP_ADV_FAST_INT_MIN_2,
 				     BT_GAP_ADV_FAST_INT_MAX_2, NULL);
-	param.id = id;
-	param.sid = id;
+	param.id = 0;
+	param.sid = 0;
 
-	int err = bt_le_ext_adv_create(&param, NULL, &advertisers[id]);
+	int err = bt_le_ext_adv_create(&param, NULL, &advertiser);
 	if (err) {
-		LOG_ERR("identity %u: adv create failed (%d)", id, err);
+		LOG_ERR("adv create failed (%d)", err);
 		return err;
 	}
-	return start_advertising(id);
+	return start_advertising();
 }
 
 /* ------------------------------------------------------------------ */
@@ -168,40 +156,40 @@ static int create_advertiser(uint8_t id)
 /* The restart cannot run inside the disconnected() callback.
  * Zephyr notifies the application from the connection's deferred
  * work, before the final unref that returns the connection object
- * to the pool; and every running connectable advertiser holds a
+ * to the pool; and a running connectable advertiser holds a
  * pre-allocated connection object of its own (le_adv_start_add_conn
- * in the host). With BT_MAX_CONN == IDENTITY_COUNT the pool is
- * therefore exhausted at callback time, an immediate
- * bt_le_ext_adv_start() fails with -ENOMEM, and the identity stays
- * dark until reboot (bench log section 10). Defer the restart to
- * the system workqueue: by the first attempt the disconnecting
- * connection has been released. A failed attempt is retried a
- * bounded number of times and the outcome is logged either way. */
+ * in the host). With BT_MAX_CONN == 1 the pool is therefore
+ * exhausted at callback time, an immediate bt_le_ext_adv_start()
+ * fails with -ENOMEM, and the board stays dark until reboot (the
+ * two-identity form of this defect is bench log section 10).
+ * Defer the restart to the system workqueue: by the first attempt
+ * the disconnecting connection has been released. A failed attempt
+ * is retried a bounded number of times and the outcome is logged
+ * either way. */
 #define ADV_RESTART_DELAY_MS 100
 #define ADV_RESTART_MAX_TRIES 10
 
-static struct k_work_delayable adv_restart_work[IDENTITY_COUNT];
-static uint8_t adv_restart_tries[IDENTITY_COUNT];
+static struct k_work_delayable adv_restart_work;
+static uint8_t adv_restart_tries;
 
 static void adv_restart_handler(struct k_work *work)
 {
-	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
-	uint8_t id = (uint8_t)(dwork - adv_restart_work);
-	int err = start_advertising(id);
+	(void)work;
+	int err = start_advertising();
 
 	if (!err) {
-		adv_restart_tries[id] = 0;
+		adv_restart_tries = 0;
 		return;
 	}
-	if (++adv_restart_tries[id] < ADV_RESTART_MAX_TRIES) {
-		LOG_WRN("identity %u: adv restart try %u failed (%d), retrying",
-			id, adv_restart_tries[id], err);
-		(void)k_work_reschedule(&adv_restart_work[id],
+	if (++adv_restart_tries < ADV_RESTART_MAX_TRIES) {
+		LOG_WRN("adv restart try %u failed (%d), retrying",
+			adv_restart_tries, err);
+		(void)k_work_reschedule(&adv_restart_work,
 					K_MSEC(ADV_RESTART_DELAY_MS));
 	} else {
-		LOG_ERR("identity %u: adv restart gave up after %u tries (%d)",
-			id, ADV_RESTART_MAX_TRIES, err);
-		adv_restart_tries[id] = 0;
+		LOG_ERR("adv restart gave up after %u tries (%d)",
+			ADV_RESTART_MAX_TRIES, err);
+		adv_restart_tries = 0;
 	}
 }
 
@@ -211,32 +199,26 @@ static void adv_restart_handler(struct k_work *work)
 
 static void connected(struct bt_conn *conn, uint8_t err)
 {
-	struct bt_conn_info info;
-
 	if (err) {
 		LOG_ERR("connection failed (%u)", err);
 		return;
 	}
-	if (bt_conn_get_info(conn, &info) == 0) {
-		LOG_INF("connected: identity %u", info.id);
-		pull_down_on_connect(info.id, conn);
-	}
+	LOG_INF("connected");
+	pull_down_on_connect(conn);
 }
 
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
-	struct bt_conn_info info;
-
-	if (bt_conn_get_info(conn, &info) == 0 && info.id < IDENTITY_COUNT) {
-		LOG_INF("disconnected: identity %u (reason %u)", info.id, reason);
-		/* Stop this identity's motor before anything else. */
-		pull_down_on_disconnect(info.id);
-		/* Restart this identity's advertising, deferred off
-		 * the callback (see the restart block above). */
-		adv_restart_tries[info.id] = 0;
-		(void)k_work_reschedule(&adv_restart_work[info.id],
-					K_MSEC(ADV_RESTART_DELAY_MS));
-	}
+	(void)conn;
+	LOG_INF("disconnected (reason %u)", reason);
+	/* Stop both corner motors and invalidate both sessions
+	 * before anything else. */
+	pull_down_on_disconnect();
+	/* Restart advertising, deferred off the callback (see the
+	 * restart block above). */
+	adv_restart_tries = 0;
+	(void)k_work_reschedule(&adv_restart_work,
+				K_MSEC(ADV_RESTART_DELAY_MS));
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -256,11 +238,11 @@ int main(void)
 	/* Arm the task watchdog before anything that can hang. Two
 	 * channels at the shipping build's 5 s timeout: the pull-down
 	 * channel, fed by the limit poll on the system workqueue
-	 * (which also carries the motor sequencing and run timeout),
-	 * and the main channel, fed by the supervision loop at the
-	 * bottom of main. The RA hardware watchdog is the fallback
-	 * layer; if it is not usable, the task watchdog still runs
-	 * on its own timer. */
+	 * (which also carries the motor sequencing, the run timeout
+	 * and the motion leases), and the main channel, fed by the
+	 * supervision loop at the bottom of main. The RA hardware
+	 * watchdog is the fallback layer; if it is not usable, the
+	 * task watchdog still runs on its own timer. */
 	const struct device *hw_wdt = DEVICE_DT_GET(DT_NODELABEL(wdt));
 
 	err = task_wdt_init(device_is_ready(hw_wdt) ? hw_wdt : NULL);
@@ -292,11 +274,9 @@ int main(void)
 		}
 	}
 
-	/* Advertising restart work items, submitted from the
+	/* Advertising restart work item, submitted from the
 	 * disconnected() callback. */
-	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
-		k_work_init_delayable(&adv_restart_work[i], adv_restart_handler);
-	}
+	k_work_init_delayable(&adv_restart_work, adv_restart_handler);
 
 	err = bt_enable(NULL);
 	if (err) {
@@ -307,36 +287,17 @@ int main(void)
 		settings_load();
 	}
 
-	/* Identity 0 exists by default. Create identity 1, unless a
-	 * previous boot already created it and settings restored it
-	 * (creating another would break the two-identity invariant on
-	 * every power cycle after the first). Each created identity
-	 * gets a random static address and its own IRK. */
-	bt_addr_le_t addrs[IDENTITY_COUNT];
-	size_t count = IDENTITY_COUNT;
-
-	bt_id_get(addrs, &count);
-	if (count < IDENTITY_COUNT) {
-		int new_id = bt_id_create(NULL, NULL);
-
-		if (new_id != 1) {
-			LOG_ERR("expected new identity 1, got %d", new_id);
-			return -EIO;
-		}
-	}
-
-	/* Per-identity run timeouts and access codes, now that the
-	 * identities exist and settings are loaded. */
+	/* Per-corner run timeouts and access codes, now that settings
+	 * are loaded. Identity 0, the only identity, exists by
+	 * default; no second identity is created (Spec 002 R1). */
 	pull_down_settings_init();
 
-	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
-		err = create_advertiser(i);
-		if (err) {
-			return err;
-		}
+	err = create_advertiser();
+	if (err) {
+		return err;
 	}
 
-	LOG_INF("two identities advertising");
+	LOG_INF("one identity advertising, two corner sessions on one connection");
 
 	/* Supervision loop: everything else in the app runs on work
 	 * queues and Bluetooth threads, so the main thread's work

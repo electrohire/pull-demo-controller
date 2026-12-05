@@ -20,6 +20,21 @@ The product requirement underneath Spec 001 has not changed: one
 phone, one board, both corners controllable in one app session,
 with per-corner authentication and per-corner stop semantics.
 
+A second, independent defect points the same way, and it is
+what ruled the sequential alternative out. Stage F
+(bench log section 16.3) characterized a pairing collapse
+specific to the Android central pairing with identity 1, the
+random-static-address identity: the phone's SMP dies about
+1.8 s after the pairing consent in every geometry tried (6
+collapses), while the tower pairs with that identity and the
+phone pairs with identity 0 without trouble. Any design that
+needs the phone bonded to the LF identity, including taking
+the two corners in sequence over two connections, is blocked
+by that undiagnosed defect. The design below needs only
+identity 0, which the phone pairs with cleanly, so the defect
+is moot for the product path and no work in this spec is
+spent on it.
+
 ## Decision
 
 Owner's decision, 2026-12-05: keep the UNO R4 WiFi and serve both

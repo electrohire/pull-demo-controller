@@ -1,0 +1,20 @@
+# ESP32-S3 controller with UART HCI (H4) -- from the ESP-IDF example,
+# verified against examples/bluetooth/hci/controller_hci_uart.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_CONTROLLER_ONLY=y
+CONFIG_BT_CONTROLLER_ENABLED=y
+CONFIG_BT_CTRL_HCI_MODE_UART_H4=y
+CONFIG_BT_CTRL_HCI_UART_INIT_BY_CONTROLLER=y
+CONFIG_BT_CTRL_BLE_ADV_REPORT_FLOW_CTRL_SUPP=n
+CONFIG_BT_CTRL_BLE_SCAN_DUPL=n
+
+# Route B board settings (see README.md). Symbols verified against
+# components/bt/controller/esp32c3/Kconfig.in in ESP-IDF master
+# (the esp32c3 controller Kconfig covers the ESP32-S3).
+# Example defaults are TX 4 / RX 5 with flow control on; GPIO4 is the
+# RA4M1 reset line on this board, so these settings are load-bearing.
+CONFIG_BT_CTRL_HCI_UART_PORT=1
+CONFIG_BT_CTRL_HCI_UART_BAUDRATE=115200
+CONFIG_BT_CTRL_HCI_UART_FLOW_CTRL_EN=n
+CONFIG_BT_CTRL_HCI_UART_TX_PIN=5
+CONFIG_BT_CTRL_HCI_UART_RX_PIN=6
