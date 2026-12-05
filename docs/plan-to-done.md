@@ -155,6 +155,13 @@ USB access; the tower bench boards serve when the tower is on).
 - Through Device Admin on the Mac, one identity at a time: scan,
   classify, connect, auth, run each motor channel with the real
   motors wired, disconnect-stop per corner.
+- CRScale regression: the same staged Device Admin build against a
+  real CRScale. Stage C changed shared classification, transport,
+  and connect code, and the unit suites passing is not a hardware
+  regression proof. Connect, live readings, and the standard scale
+  workflows must behave as they did before the Stage C changes;
+  any regression blocks this stage's close and is fixed before the
+  plan proceeds.
 - Through the CHMS branch on an Android device: both corners
   connected, independent control of both channels, ride-height
   driven GO and STOP.
