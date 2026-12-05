@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Route the Bluetooth HCI transport to the RA4M1 SCI1 UART, which is the
+ * board's modem link to the ESP32-S3 (RA4M1 P501 TX / P502 RX, ESP32
+ * UART1 GPIO5 TX / GPIO6 RX, 115200 baud, no flow control lines wired).
+ *
+ * This keeps the SCI9 link free as the USB console, exactly as the stock
+ * board definition has it.
+ *
+ * VERIFY BEFORE FIRST BUILD: the pinctrl group definitions below must be
+ * checked against the Renesas RA pinctrl data in the Zephyr tree
+ * (the psel values for SCI1 on P501/P502 were not established by the
+ * Phase 0 source investigation; the pin identities themselves are proven
+ * from the Arduino core). The idiom to mirror is the board's own uart9
+ * pinctrl in boards/arduino/uno_r4_wifi.
+ */
+
+/ {
+	chosen {
+		zephyr,bt-hci = &bt_hci_uart;
+	};
+};
+
+&uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	/* No hw-flow-control property: RTS/CTS are not wired on this link. */
+
+	bt_hci_uart: bt-hci-uart {
+		compatible = "zephyr,bt-hci-uart";
+		status = "okay";
+	};
+};

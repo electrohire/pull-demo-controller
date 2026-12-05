@@ -1,0 +1,30 @@
+# Build notes
+
+## Toolchains (staged 2026-12-04)
+
+- Zephyr: upstream `zephyrproject-rtos/zephyr` at commit `66471af`
+  (VERSION 4.5.99), west workspace at `~/workspace/akash-lift/route-b/ws`
+  on the build VM. SDK 1.0.1 (`arm-zephyr-eabi` toolchain only) at
+  `~/workspace/akash-lift/route-b/tools/zephyr-sdk-1.0.1`.
+- ESP-IDF: upstream master, full clone at
+  `~/workspace/akash-lift/route-b/tools/esp-idf`, tools at
+  `~/workspace/akash-lift/route-b/tools/esp-idf-tools`.
+- Staging scripts: `~/workspace/akash-lift/route-b/tools/stage-*.sh`.
+
+## Licensing note
+
+Nordic's `peripheral_with_multiple_identities` sample (sdk-nrf) is
+`LicenseRef-Nordic-5-Clause`, not Apache-2.0. This repository is
+Apache-2.0 for clean upstreaming to Zephyr, so the Zephyr application
+here is original code written against the Zephyr Bluetooth APIs. The
+sample informed the configuration pattern and the design only; do not
+copy its source into this repo.
+
+## Known open items before first flash
+
+1. ESP32-S3 controller: maximum extended advertising set count over
+   HCI. Spec C1 needs 2. Proven or killed by the Phase 1 bench test.
+2. Zephyr RA pinctrl values for SCI1 on P501/P502 (see the overlay
+   file's VERIFY note).
+3. ESP-IDF Kconfig symbol names for the HCI UART pins and flow
+   control, to finish `esp32-controller/sdkconfig.defaults.esp32s3`.

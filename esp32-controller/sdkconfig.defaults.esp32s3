@@ -1,0 +1,15 @@
+# ESP32-S3 controller with UART HCI (H4) -- from the ESP-IDF example,
+# verified against examples/bluetooth/hci/controller_hci_uart.
+CONFIG_BT_ENABLED=y
+CONFIG_BT_CONTROLLER_ONLY=y
+CONFIG_BT_CONTROLLER_ENABLED=y
+CONFIG_BT_CTRL_HCI_MODE_UART_H4=y
+CONFIG_BT_CTRL_HCI_UART_INIT_BY_CONTROLLER=y
+CONFIG_BT_CTRL_BLE_ADV_REPORT_FLOW_CTRL_SUPP=n
+CONFIG_BT_CTRL_BLE_SCAN_DUPL=n
+
+# Route B board settings (see README.md): HCI UART1, TX GPIO5, RX GPIO6,
+# 115200 baud, hardware flow control disabled.
+# The Kconfig symbols for these live in ESP-IDF's Bluetooth controller
+# Kconfig; they are added here once verified against the staged
+# ESP-IDF tree. Do not flash until this file carries them.
