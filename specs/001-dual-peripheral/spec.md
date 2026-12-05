@@ -18,7 +18,10 @@ above it.
 - ESP32-S3: ESP-IDF `controller_hci_uart` firmware, controller only,
   standard HCI over the inter-chip UART.
 - RA4M1: Zephyr application using Zephyr's Bluetooth host with two local
-  identities, based on the upstream multi-identity peripheral sample.
+  identities, based on Nordic's sdk-nrf `peripheral_with_multiple_identities`
+  sample (upstream Zephyr's `peripheral_identity` sample cycles one identity
+  at a time and is not the base). Per-identity bonding is not in either
+  sample; it is this project's own addition (R3).
 - Phase 2 ports the lift controller onto this platform: one GATT console
   service per identity, the existing auth gate per identity, and an Iono
   driver for the two motor channels (relays DO1-DO3 and DO4-DO6, limit
