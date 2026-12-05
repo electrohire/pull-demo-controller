@@ -37,6 +37,10 @@
  * Channel wiring: RF = DO1 (power), DO2 (forward), DO3 (reverse),
  * DI1/DI2 limits; LF = DO4 (power), DO5 (forward), DO6 (reverse),
  * DI4/DI5 limits; DI3 is the shared limits-enable jumper.
+ *
+ * Watchdog: the SoC devicetree carries the RA watchdog (wdt node,
+ * renesas,ra-wdt) disabled; the overlay enables it so the task
+ * watchdog in prj.conf can use it as its hardware fallback layer.
  */
 
 #include <zephyr/dt-bindings/gpio/arduino-header-r3.h>
@@ -90,6 +94,10 @@
 			status = "okay";
 		};
 	};
+};
+
+&wdt {
+	status = "okay";
 };
 
 &data_flash {

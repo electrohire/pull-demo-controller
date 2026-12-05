@@ -165,16 +165,34 @@ Deliberate deviations, each justified:
    in a normal build, per the core's own comment). No deviation in
    behavior; listed because the command exists in the help text's
    family.
-5. **No task watchdog.** The Arduino build runs a 5 s watchdog
-   (`boardConf.h`). The Zephyr app configures none. Listed as a
-   known gap, not a behavior claim; adding one is future work if
-   the bench stages call for it.
+5. **Task watchdog.** The Arduino build runs a 5 s watchdog
+   (`WATCHDOG_TIMEOUT` in `boardConf.h`). The port runs Zephyr's
+   task watchdog subsystem at the same 5 s timeout, with two
+   channels: the lift channel, fed by the 5 ms limit poll (the
+   poll, the motor sequencing and the run timeout all run on the
+   system workqueue, so a wedged queue starves it), and the main
+   channel, fed by the supervision loop the main thread runs after
+   startup. On expiry the callback runs in the subsystem's timer
+   (ISR) context: it drives all six relay outputs off with plain
+   GPIO writes (`lift_watchdog_trip()`; no locks, no work items,
+   nothing that waits on the hung code), then resets with
+   `sys_reboot`. The RA hardware watchdog is the subsystem's
+   fallback layer (the app overlay enables the `&wdt` node for
+   this): the subsystem feeds it only while its own timer keeps
+   running, on a 3000 ms requested window fed at least every
+   1000 ms, so a hang that stops the timer or locks interrupts
+   still ends in a hardware reset, which drops the relays the
+   same way the Arduino build's watchdog reset does.
+   Build-verified like the rest of this stage; the bench proof
+   (a deliberate hang) belongs to Stages E and F.
 
 ## Build result
 
-Standard west build, exit 0. FLASH 157,280 of 240 KB (64.00
-percent), RAM 30,220 of 32 KB (92.22 percent), under the 95 percent
-ceiling. The port first built at 97.69 percent RAM; the trims that
-brought it under are logged in `prj.conf` and `docs/build-notes.md`
-(log level to warning, deferred log ring 512, log thread stack 512,
-ISR stack 1024).
+Standard west build, exit 0. FLASH 160,536 of 240 KB (65.32
+percent), RAM 30,444 of 32 KB (92.91 percent), under the 95 percent
+ceiling. (The Stage B port alone measured FLASH 157,280, RAM
+30,220 / 92.22 percent; the task watchdog follow-up above added
+the rest.) The port first built at 97.69 percent RAM; the trims
+that brought it under are logged in `prj.conf` and
+`docs/build-notes.md` (log level to warning, deferred log ring
+512, log thread stack 512, ISR stack 1024).

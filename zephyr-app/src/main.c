@@ -23,12 +23,15 @@
 #include <string.h>
 
 #include <zephyr/kernel.h>
+#include <zephyr/device.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/bluetooth/uuid.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/reboot.h>
+#include <zephyr/task_wdt/task_wdt.h>
 
 #include "lift.h"
 
@@ -36,7 +39,26 @@ LOG_MODULE_REGISTER(dual_peripheral, LOG_LEVEL_INF);
 
 #define IDENTITY_COUNT LIFT_IDENTITY_COUNT
 
+/* The shipping Arduino build's watchdog timeout (WATCHDOG_TIMEOUT
+ * in its boardConf.h). Both task watchdog channels use it. */
+#define WATCHDOG_TIMEOUT_MS 5000
+
 static struct bt_le_ext_adv *advertisers[IDENTITY_COUNT];
+static int wdt_main_channel = -1;
+
+/* Task watchdog expiry, called from the subsystem's timer (ISR)
+ * context: drive all six relays off first (plain GPIO writes in
+ * lift.cpp, nothing that waits on the hung code), then reset. If
+ * the hang stops the timer itself, the subsystem's hardware
+ * fallback (the RA watchdog) is no longer fed and resets the SoC
+ * on its own, which drops the relays the same way. */
+static void watchdog_expired(int channel_id, void *user_data)
+{
+	(void)channel_id;
+	(void)user_data;
+	lift_watchdog_trip();
+	sys_reboot(SYS_REBOOT_COLD);
+}
 
 /* ------------------------------------------------------------------ */
 /* Console service: the lift terminal. RX carries command lines from  */
@@ -183,6 +205,36 @@ int main(void)
 	/* Relays idle off and limit inputs live before Bluetooth. */
 	lift_gpio_init();
 
+	/* Arm the task watchdog before anything that can hang. Two
+	 * channels at the shipping build's 5 s timeout: the lift
+	 * channel, fed by the limit poll on the system workqueue
+	 * (which also carries the motor sequencing and run timeout),
+	 * and the main channel, fed by the supervision loop at the
+	 * bottom of main. The RA hardware watchdog is the fallback
+	 * layer; if it is not usable, the task watchdog still runs
+	 * on its own timer. */
+	const struct device *hw_wdt = DEVICE_DT_GET(DT_NODELABEL(wdt));
+
+	err = task_wdt_init(device_is_ready(hw_wdt) ? hw_wdt : NULL);
+	if (err) {
+		LOG_ERR("task watchdog init failed (%d)", err);
+	}
+
+	int lift_wdt_channel = task_wdt_add(WATCHDOG_TIMEOUT_MS,
+					    watchdog_expired, NULL);
+
+	if (lift_wdt_channel < 0) {
+		LOG_ERR("lift watchdog channel failed (%d)", lift_wdt_channel);
+	} else {
+		lift_watchdog_arm(lift_wdt_channel);
+	}
+
+	wdt_main_channel = task_wdt_add(WATCHDOG_TIMEOUT_MS,
+					watchdog_expired, NULL);
+	if (wdt_main_channel < 0) {
+		LOG_ERR("main watchdog channel failed (%d)", wdt_main_channel);
+	}
+
 	/* Hand the lift adapter the TX attribute it notifies on. */
 	for (size_t i = 0; i < console_svc.attr_count; i++) {
 		if (bt_uuid_cmp(console_svc.attrs[i].uuid,
@@ -232,5 +284,15 @@ int main(void)
 	}
 
 	LOG_INF("two identities advertising");
-	return 0;
+
+	/* Supervision loop: everything else in the app runs on work
+	 * queues and Bluetooth threads, so the main thread's work
+	 * point is feeding its own watchdog channel. If this loop is
+	 * starved past the timeout, the channel expires. */
+	for (;;) {
+		k_sleep(K_MSEC(250));
+		if (wdt_main_channel >= 0) {
+			(void)task_wdt_feed(wdt_main_channel);
+		}
+	}
 }

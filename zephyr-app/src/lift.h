@@ -51,6 +51,18 @@ void lift_on_ccc_changed(void);
 ssize_t lift_on_write(uint8_t id, struct bt_conn *conn,
 		      const uint8_t *data, uint16_t len);
 
+/* Task watchdog glue. main() creates the watchdog channels and hands
+ * the lift channel to lift_watchdog_arm(); the limit poll then feeds
+ * it on every run, so a wedged system workqueue (the poll, the motor
+ * sequencing and the run timeout all run on it) starves the channel.
+ * lift_watchdog_trip() is the expiry action for the relay half: it
+ * runs in the task watchdog's timer (ISR) context and drives all
+ * six relay outputs off with plain GPIO writes only, no mutexes, no
+ * work items, nothing that waits on the code that hung. The caller
+ * resets the system right after it returns. */
+void lift_watchdog_arm(int channel_id);
+void lift_watchdog_trip(void);
+
 #ifdef __cplusplus
 }
 #endif

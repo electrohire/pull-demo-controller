@@ -118,6 +118,43 @@ record in docs/lift-port.md; the short version:
 Build-verified only, like Stage A. The behavior claims (C4, C5)
 are proven at the bench in Stages E and F.
 
+## Stage B follow-up: task watchdog (2026-12-04)
+
+The Stage B port carried one known gap, recorded in
+docs/lift-port.md: no task watchdog, where the Arduino build runs
+a 5 s one. Closed the same day, before any flash:
+
+- Mechanism: Zephyr's task watchdog subsystem (CONFIG_TASK_WDT),
+  two channels at 5000 ms, the Arduino build's WATCHDOG_TIMEOUT.
+  The lift channel is fed from the limit poll handler (5 ms, on
+  the system workqueue with the motor sequencing and run timeout
+  work); the main channel is fed from a supervision loop in the
+  main thread after startup. The feeds come from those work
+  points, not from a separate feeder thread.
+- Expiry: the subsystem's timer callback (ISR context) drives all
+  six relay outputs off with plain GPIO writes first
+  (lift_watchdog_trip in src/lift.cpp: no mutexes, no work items),
+  then sys_reboot(SYS_REBOOT_COLD).
+- Hardware layer: the RA watchdog (wdt_renesas_ra driver; the
+  app overlay enables the SoC's &wdt node) runs as the
+  subsystem's hardware fallback. It is fed only while the
+  subsystem timer runs: 3000 ms requested window
+  (CONFIG_TASK_WDT_MIN_TIMEOUT 1000 + HW_FALLBACK_DELAY 2000;
+  the driver picks the closest period its divider/cycle table
+  supports), fed at least every 1000 ms. A hang that stops the
+  timer or locks interrupts therefore still ends in a hardware
+  reset, and the reset drops the relays.
+- Verified in the build (exit 0): CONFIG_TASK_WDT=y,
+  CONFIG_TASK_WDT_CHANNELS=2, CONFIG_TASK_WDT_HW_FALLBACK=y and
+  CONFIG_WDT_RENESAS_RA=y in the generated .config, and the wdt
+  node at status "okay" in the generated devicetree. Sizes:
+  FLASH 160,536 of 240 KB (65.32 percent), RAM 30,444 of 32 KB
+  (92.91 percent, 224 bytes over the Stage B build, under the
+  95 percent ceiling).
+
+Build-verified only. A deliberate-hang bench test is Stages E/F
+work, alongside claims C4/C5.
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over

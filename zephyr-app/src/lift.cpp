@@ -43,6 +43,7 @@
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/task_wdt/task_wdt.h>
 #include <zephyr/logging/log.h>
 
 #include "lift.h"
@@ -317,6 +318,33 @@ static void runout_work_handler(struct k_work *work)
 }
 
 /* ------------------------------------------------------------------ */
+/* Task watchdog: main() owns the channels; the lift channel is fed   */
+/* from the limit poll below. The trip action is deliberately not     */
+/* relays_off() on a channel: that path is for orderly stops. The     */
+/* trip runs in the task watchdog's timer (ISR) context, after the    */
+/* code it guards has already hung, so it writes the six relay pins   */
+/* directly and touches no locks, no work items and no channel        */
+/* state.                                                             */
+/* ------------------------------------------------------------------ */
+
+static int wdt_channel = -1;
+
+void lift_watchdog_arm(int channel_id)
+{
+	wdt_channel = channel_id;
+}
+
+void lift_watchdog_trip(void)
+{
+	gpio_pin_set_dt(&rf_pwr, 0);
+	gpio_pin_set_dt(&rf_fwd, 0);
+	gpio_pin_set_dt(&rf_bck, 0);
+	gpio_pin_set_dt(&lf_pwr, 0);
+	gpio_pin_set_dt(&lf_fwd, 0);
+	gpio_pin_set_dt(&lf_bck, 0);
+}
+
+/* ------------------------------------------------------------------ */
 /* Limit inputs: polled with the Iono library's subscribe debounce.   */
 /* A new level is acted on only after it has been stable for the      */
 /* input's subscribe time (DI1/DI4 and DI3: 50 ms, DI2/DI5: 70 ms).   */
@@ -369,6 +397,14 @@ static struct k_work_delayable poll_work;
 
 static void poll_work_handler(struct k_work *work)
 {
+	/* The poll is the lift channel's watchdog feed point: it runs
+	 * on the same system workqueue as the motor sequencing and
+	 * run timeout work, so if that queue wedges, the feeds stop
+	 * and the channel expires. */
+	if (wdt_channel >= 0) {
+		(void)task_wdt_feed(wdt_channel);
+	}
+
 	int64_t now = k_uptime_get();
 
 	for (size_t i = 0; i < ARRAY_SIZE(inputs); i++) {
