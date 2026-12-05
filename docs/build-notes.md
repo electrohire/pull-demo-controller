@@ -6,6 +6,12 @@
   (VERSION 4.5.99), west workspace at `~/workspace/akash-lift/route-b/ws`
   on the build VM. SDK 1.0.1 (`arm-zephyr-eabi` toolchain only) at
   `~/workspace/akash-lift/route-b/tools/zephyr-sdk-1.0.1`.
+  Verified 2026-12-04: `arm-zephyr-eabi-gcc` 14.3.0 runs. The piecemeal
+  SDK download has no SDK cmake package, so builds use
+  `ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb` with
+  `GNUARMEMB_TOOLCHAIN_PATH` set to the `arm-zephyr-eabi` folder.
+  Host tools (dtc) installed at `tools/hosttools` (poky sysroot
+  `usr/bin` goes on PATH); ninja comes from the route-b venv.
 - ESP-IDF: upstream master, full clone at
   `~/workspace/akash-lift/route-b/tools/esp-idf`, tools at
   `~/workspace/akash-lift/route-b/tools/esp-idf-tools`.
