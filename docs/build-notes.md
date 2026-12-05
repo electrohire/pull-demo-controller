@@ -9,7 +9,10 @@
   Verified 2026-12-04: `arm-zephyr-eabi-gcc` 14.3.0 runs. The piecemeal
   SDK download has no SDK cmake package, so builds use
   `ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb` with
-  `GNUARMEMB_TOOLCHAIN_PATH` set to the `arm-zephyr-eabi` folder.
+  `GNUARMEMB_TOOLCHAIN_PATH` set to `tools/gnuarmemb`, a shim folder
+  whose `bin/` symlinks the SDK binaries under `arm-none-eabi-*`
+  names (the gnuarmemb variant looks for that prefix; the SDK ships
+  `arm-zephyr-eabi-*`).
   Host tools (dtc) installed at `tools/hosttools` (poky sysroot
   `usr/bin` goes on PATH); ninja comes from the route-b venv.
 - ESP-IDF: upstream master, full clone at
@@ -36,12 +39,39 @@ is not in effect). Application binary 390,448 bytes, SHA-256
 a1b46a2b1338663d... Build tree (not in git):
 `~/workspace/akash-lift/route-b/build-esp32/controller_hci_uart`.
 
+## Zephyr application build (2026-12-04)
+
+`west build -b arduino_uno_r4@wifi` builds the app clean (exit 0):
+FLASH 140,528 of 240 KB, RAM 27,564 of 32 KB. The generated
+configuration and devicetree were verified: BT_ID_MAX,
+BT_EXT_ADV_MAX_ADV_SET and BT_MAX_CONN all 2, SMP and settings on,
+the `zephyr,bt-hci` chosen pointing at the bt-hci-uart node under
+SCI1. Build tree (not in git): `~/workspace/akash-lift/route-b/build-zephyr`.
+
+One gap found by that verification: the build has
+`CONFIG_SETTINGS_NONE` and no flash driver, so settings (and with
+them, bonds) have no persistent storage yet. See open item 4.
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over
    HCI. Spec C1 needs 2. Proven or killed by the Phase 1 bench test.
-2. Zephyr RA pinctrl values for SCI1 on P501/P502 (see the overlay
-   file's VERIFY note).
+4. Settings persistence: enable the RA flash driver
+   (`soc_flash_renesas_ra_hp` and the FACI controller are in the
+   Zephyr tree), add a storage partition, and select an NVS or FCB
+   settings backend, so bonds survive a power cycle. Blocks claim
+   C3 only; C1 and C2 can be proven without it. This may belong in
+   the upstream board support (Phase 3) rather than only in this
+   app's overlay.
+2. ~~Zephyr RA pinctrl values for SCI1 on P501/P502~~ Done
+   2026-12-04 from the staged tree: the board target is
+   `arduino_uno_r4@wifi`; the SoC devicetree (ra4-cm4-common.dtsi)
+   already carries the sci1 node with its uart child and interrupt
+   slots 4-7; the pin groups use `RA_PSEL(RA_PSEL_SCI_1, 5, 1)` for
+   TXD1 on P501 and `RA_PSEL(RA_PSEL_SCI_1, 5, 2)` for RXD1 on P502,
+   mirroring the board's own sci9_default. The app overlay was
+   rewritten to this idiom (the scaffold referenced a `&uart1` label
+   that does not exist in the RA devicetree and carried no pinctrl).
 3. ~~ESP-IDF Kconfig symbol names for the HCI UART pins and flow
    control~~ Done 2026-12-04: symbols verified against
    `components/bt/controller/esp32c3/Kconfig.in` (covers the S3) and
