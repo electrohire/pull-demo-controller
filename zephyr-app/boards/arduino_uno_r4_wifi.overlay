@@ -1,18 +1,21 @@
-/* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Route the Bluetooth HCI transport to the RA4M1 SCI1 UART, which is the
- * board's modem link to the ESP32-S3 (RA4M1 P501 TX / P502 RX, ESP32
- * UART1 GPIO5 TX / GPIO6 RX, 115200 baud, no flow control lines wired).
+ * Copyright (c) 2026 ElectroHire, Inc.
+ * SPDX-License-Identifier: Apache-2.0
  *
- * This keeps the SCI9 link free as the USB console, exactly as the stock
- * board definition has it.
+ * Route B board wiring for the Arduino UNO R4 WiFi.
  *
- * VERIFY BEFORE FIRST BUILD: the pinctrl group definitions below must be
- * checked against the Renesas RA pinctrl data in the Zephyr tree
- * (the psel values for SCI1 on P501/P502 were not established by the
- * Phase 0 source investigation; the pin identities themselves are proven
- * from the Arduino core). The idiom to mirror is the board's own uart9
- * pinctrl in boards/arduino/uno_r4_wifi.
+ * The ESP32-S3 runs controller-only HCI firmware on its UART1
+ * (TX GPIO5, RX GPIO6, 115200, no flow control). On the RA4M1 side
+ * those wires land on SCI1: TXD1 = P501, RXD1 = P502. Zephyr's board
+ * definition enables only SCI9 (the USB console through the ESP32
+ * bridge), so this overlay enables SCI1 and attaches the HCI UART
+ * transport to it. The console stays on SCI9.
+ *
+ * Written from the board's own devicetree idiom: the wifi board
+ * overlay enables &sci9 the same way, the SoC devicetree already
+ * carries the sci1 node with its uart child and interrupt slots
+ * 4-7, and the pin groups follow the board's sci9_default pattern
+ * (RA_PSEL_SCI_1 = 0x5 in renesas/pinctrl-ra.h).
  */
 
 / {
@@ -21,13 +24,33 @@
 	};
 };
 
-&uart1 {
-	status = "okay";
-	current-speed = <115200>;
-	/* No hw-flow-control property: RTS/CTS are not wired on this link. */
+&pinctrl {
+	sci1_default: sci1_default {
+		group1 {
+			/* TXD1 on P501, to the ESP32-S3 RX (GPIO6) */
+			psels = <RA_PSEL(RA_PSEL_SCI_1, 5, 1)>;
+			drive-strength = "medium";
+		};
 
-	bt_hci_uart: bt-hci-uart {
-		compatible = "zephyr,bt-hci-uart";
+		group2 {
+			/* RXD1 on P502, from the ESP32-S3 TX (GPIO5) */
+			psels = <RA_PSEL(RA_PSEL_SCI_1, 5, 2)>;
+		};
+	};
+};
+
+&sci1 {
+	pinctrl-0 = <&sci1_default>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	uart {
+		current-speed = <115200>;
 		status = "okay";
+
+		bt_hci_uart: bt-hci-uart {
+			compatible = "zephyr,bt-hci-uart";
+			status = "okay";
+		};
 	};
 };
