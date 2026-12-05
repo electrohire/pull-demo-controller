@@ -7,8 +7,16 @@ over the inter-chip UART.
 ## Base
 
 ESP-IDF example `examples/bluetooth/hci/controller_hci_uart`
-(ESP32-S3 is a listed supported target). Build that example with the
-sdkconfig in this folder; no example code changes are needed.
+(ESP32-S3 is a listed supported target), vendored into this folder so
+the project builds standalone with the sdkconfig defaults here. One
+board patch in `main/main.c`, marked in the code: the ESP32 owns the
+RA4M1's reset (GPIO4) and BOOT/MD (GPIO9) lines, so app_main drives
+both high at startup (as the stock bridge firmware does) and pulses
+the reset line once the controller is up, giving the RA4M1 host a
+clean boot against a live controller. Without the pin handling the
+RA4M1 can sit in reset or in its ROM boot mode while the controller
+runs. Proven on the bench 2026-12-04/05; see
+`docs/bench-log-2026-12-04.md`.
 
 ## Required configuration for this board
 
@@ -34,7 +42,7 @@ firmware builds clean from these files; see `docs/build-notes.md`.
 ## Flashing and restore
 
 Flashing uses ESP download mode on the R4 (the documented Arduino
-procedure). Arduino also documents an espflash procedure that restores
-the stock bridge firmware; proving that restore on the Phase 1 board
-is a Phase 1 deliverable, and it has not been done yet. Record the
-restore proof in `../docs/` when it is done.
+procedure). The stock bridge restore is proven on the bench board:
+Stage E restored the 0.6.1 bridge image, verified normal Arduino use,
+and reflashed this controller firmware; see
+`docs/bench-log-2026-12-04.md`.
