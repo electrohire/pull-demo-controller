@@ -50,19 +50,49 @@ SCI1. Build tree (not in git): `~/workspace/akash-lift/route-b/build-zephyr`.
 
 One gap found by that verification: the build has
 `CONFIG_SETTINGS_NONE` and no flash driver, so settings (and with
-them, bonds) have no persistent storage yet. See open item 4.
+them, bonds) have no persistent storage yet. That was open item 4;
+it is closed by the Stage A work recorded below.
+
+## Stage A: settings persistence (2026-12-04)
+
+The app now carries a real settings backend, so bonds can persist
+across a power cycle. Two corrections to what this file and the
+plan said before the work was done:
+
+- The RA4M1 is a Flash LP part, not Flash HP. The HAL's
+  bsp_feature.h for the SoC states FLASH_HP is not available and
+  FLASH_LP is, with the data flash at 0x40100000, 1 byte write
+  size and a 1 KB erase block. The driver is therefore
+  `soc_flash_renesas_ra_lp` (its FSP source, r_flash_lp.c, is
+  compiled by the HAL when the driver is selected), not the HP
+  driver named in the earlier version of open item 4.
+- The RA4M1 package devicetree (r7fa4m1ab3cfm.dtsi) already
+  describes both flash controllers and the 8 KB data flash region,
+  with values matching the HAL header. What was missing was only a
+  storage partition on the data flash and a settings backend
+  selection in the app.
+
+What changed: the app overlay adds a `storage` partition spanning
+the data flash (the boards/renesas/ek_ra2a1 pattern), and prj.conf
+selects CONFIG_FLASH, CONFIG_FLASH_MAP, CONFIG_NVS and
+CONFIG_SETTINGS_NVS. Verified in the resulting build (exit 0):
+the generated .config shows CONFIG_SETTINGS_NVS=y,
+CONFIG_SETTINGS_NONE not set, CONFIG_FLASH=y, CONFIG_NVS=y and
+CONFIG_SOC_FLASH_RENESAS_RA_LP=y; the generated devicetree shows
+the storage partition under /soc/data-flash-ctrl/data-flash@40100000.
+Sizes: FLASH 150,324 of 240 KB, RAM 29,244 of 32 KB (89 percent,
+up from 84 percent before this stage).
+
+This is build-verified only. Bond survival across an actual power
+cycle is claim C3 and is proven at the bench, not here.
 
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over
    HCI. Spec C1 needs 2. Proven or killed by the Phase 1 bench test.
-4. Settings persistence: enable the RA flash driver
-   (`soc_flash_renesas_ra_hp` and the FACI controller are in the
-   Zephyr tree), add a storage partition, and select an NVS or FCB
-   settings backend, so bonds survive a power cycle. Blocks claim
-   C3 only; C1 and C2 can be proven without it. This may belong in
-   the upstream board support (Phase 3) rather than only in this
-   app's overlay.
+4. ~~Settings persistence~~ Done 2026-12-04: see the Stage A
+   section above. NVS backend on a storage partition spanning the
+   RA4M1 data flash, build-verified; bench proof is claim C3.
 2. ~~Zephyr RA pinctrl values for SCI1 on P501/P502~~ Done
    2026-12-04 from the staged tree: the board target is
    `arduino_uno_r4@wifi`; the SoC devicetree (ra4-cm4-common.dtsi)

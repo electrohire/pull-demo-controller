@@ -16,6 +16,16 @@
  * carries the sci1 node with its uart child and interrupt slots
  * 4-7, and the pin groups follow the board's sci9_default pattern
  * (RA_PSEL_SCI_1 = 0x5 in renesas/pinctrl-ra.h).
+ *
+ * Settings persistence: the RA4M1 package devicetree
+ * (r7fa4m1ab3cfm.dtsi) already describes the data flash (a Flash LP
+ * controller and the 8 KB region at 0x40100000; the HAL's
+ * bsp_feature.h for the SoC agrees: FLASH_LP available, FLASH_HP
+ * not, 1 byte write size, 1 KB erase block), but the board
+ * definition adds no partition to it and the app selected no
+ * settings backend, so bonds could not persist. The storage
+ * partition below, following boards/renesas/ek_ra2a1, plus the
+ * NVS backend selected in prj.conf, close that gap.
  */
 
 / {
@@ -51,6 +61,20 @@
 		bt_hci_uart: bt-hci-uart {
 			compatible = "zephyr,bt-hci-uart";
 			status = "okay";
+		};
+	};
+};
+
+&data_flash {
+	partitions {
+		ranges;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		storage_partition: partition@0 {
+			compatible = "zephyr,mapped-partition";
+			reg = <0x0 DT_SIZE_K(8)>;
+			label = "storage";
 		};
 	};
 };
