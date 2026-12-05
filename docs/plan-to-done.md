@@ -1,29 +1,41 @@
-# Plan to done: two peripherals, two centrals, Device Admin working
+# Plan to done: two peripherals, the CHMS app as the real controller
 
-Ordered by Tristen Pierson, 2026-12-04. This plan is executed stage by
-stage without stopping at checkpoints. A stage that hits a genuine
-blocker names the blocker and its owner, and work continues on every
-stage that does not depend on it. Status is reported as stages close,
-with the evidence, not as percentages.
+Ordered by Tristen Pierson, 2026-12-04; scope corrected the same day:
+Device Admin is a testing tool and only ever needs one connection at
+a time. The real application is the CHMS app: the full dual-corner
+idea is added there on a branch of its master. This plan is executed
+stage by stage without stopping at checkpoints. A stage that hits a
+genuine blocker names the blocker and its owner, and work continues
+on every stage that does not depend on it. Status is reported as
+stages close, with the evidence, not as percentages.
 
 ## Definition of done
 
-All five, demonstrated on the bench, with the evidence recorded in
+All six, demonstrated on the bench, with the evidence recorded in
 this repository:
 
 1. One UNO R4 WiFi running this firmware advertises two connectable
    peripherals at the same time, `CRP_P_0001_RF` and `CRP_P_0001_LF`,
    with distinct identity addresses (claim C1).
-2. Device Admin holds both sessions at the same time and controls
-   each corner's motor channel independently: forward, reverse, stop
-   per corner, with no cross-talk (claims C2 and C4).
-3. Each identity bonds independently; both bonds survive a board
+2. Both identities hold connections at the same time with
+   independent GATT sessions, proven with a BLE test client
+   (claim C2). Device Admin is not the tool for this proof; it is a
+   one-at-a-time testing tool.
+3. Device Admin works with the board for testing: it scans,
+   classifies, connects to, authenticates with, and commands each
+   identity one at a time, for both identities.
+4. Each identity bonds independently; both bonds survive a board
    power cycle and an app restart (claim C3).
-4. Disconnecting one corner stops that corner's running motor and
-   leaves the other corner's state untouched (claim C5).
-5. The ESP32-S3 stock bridge restore is proven on the bench board:
-   restore to Arduino bridge firmware, verify normal Arduino use,
-   then reflash the HCI controller firmware and re-verify item 1.
+5. Disconnecting one corner stops that corner's running motor and
+   leaves the other corner's state untouched (claim C5), and a
+   command on one identity never actuates the other channel
+   (claim C4).
+6. The CHMS app, on a branch of its master, carries the full idea:
+   it connects to both corners and controls both, with the corner
+   layout and ride-height integration from the 2026-12-01 design.
+   The ESP32-S3 stock bridge restore is proven on the bench board
+   (restore, verify normal Arduino use, reflash the HCI firmware,
+   re-verify item 1).
 
 ## Stage A: Settings persistence (firmware, software only)
 
@@ -69,57 +81,73 @@ the Zephyr app, per identity:
   reviewed line by line against spec R4 and R5 and the v0.7.0
   terminal documentation.
 
-## Stage C: Device Admin, two centrals (app, software only)
+## Stage C: Device Admin as the test tool (app, software only)
 
-Device Admin today holds one device session at a time and has a
-known scan-classification defect. Both are fixed here, in the
-crscale repo, under its existing test discipline:
+Device Admin stays a single-session tool. What it needs for this
+program, in the crscale repo under its existing test discipline:
 
 - Reliable lift classification at scan time for CRP_LIFT_ and
   CRP_P_ names, so a lift never takes the scale connect path (the
   2026-12-04 defect: a misclassified lift's bond reset poisons the
   state for the correct path).
-- A two-session manager: two lift sessions held at once, keyed by
-  identity, each with its own auth, status, and command channel.
-- The pull-down corner page from the 2026-12-01 design: a card per
-  connected corner (RF, LF), direction controls, cumulative step
-  box, STOP per corner and STOP ALL.
+- The existing lift test controls working against a CRP_P_
+  identity: connect, auth, per-direction run, stop, status, with
+  the corner (RF or LF) shown from the device name.
 - Exit proof: the full crscale test suites pass, plus the browser
-  harness across the dual-session states. The new version is staged
+  harness across the relevant states. The new version is staged
   only; it is swapped in when Tristen's running window is closed,
   and verification runs through his instance or not at all. Device
   Admin is never relaunched on his Mac by the agent.
 
-## Stage D: Bench bring-up (hardware gate)
+## Stage D: CHMS application (the real app)
+
+The CHMS project (set up on tower-compute with Android Studio and
+its SDK requirements pinned) is where the product lives:
+
+- Branch its master for this work.
+- Add the dual-peripheral pull-down control: discover and connect
+  both CRP_P_ corners, hold both sessions, and present the corner
+  layout from the 2026-12-01 design (per-corner card, direction
+  controls with the cumulative step box, GO against the corner's
+  CHMS ride-height reading, STOP per corner and STOP ALL, release
+  all).
+- Exit proof: the branch builds; the feature is exercised against
+  the bench board in Stage F.
+
+## Stage E: Bench bring-up (hardware gate)
 
 Owner of the gate: Tristen (a spare R4 with an Iono, powered, with
 USB access; the tower bench boards serve when the tower is on).
 
 - Flash the ESP32-S3 HCI controller firmware (ESP download mode),
   then the Zephyr application to the RA4M1.
-- Prove C1 and C2 with a BLE client before Device Admin is
+- Prove C1 and C2 with a BLE test client before any app is
   involved: both names in one scan, both connected at once, a write
   on one session invisible on the other.
-- Prove definition-of-done item 5 (bridge restore and reflash).
+- Prove the bridge restore and reflash (definition of done, item 6,
+  second half).
 - Fallback if the ESP32-S3 controller refuses two extended
   advertising sets over HCI (open item 1): switch the app to
   per-identity legacy advertising and retest; if the controller
   refuses two simultaneous connections, the route is falsified and
   that verdict is reported, not worked around silently.
 
-## Stage E: Integration proof (hardware gate, same board as D)
+## Stage F: Integration proof (hardware gate, same board as E)
 
-- Through Device Admin on the Mac: scan, classify both corners,
-  connect both, run each motor channel independently with the real
-  motors wired, per-corner disconnect-stop, STOP ALL.
-- Power-cycle the board and restart the app: both bonds hold (C3).
+- Through Device Admin on the Mac, one identity at a time: scan,
+  classify, connect, auth, run each motor channel with the real
+  motors wired, disconnect-stop per corner.
+- Through the CHMS branch on an Android device: both corners
+  connected, independent control of both channels, ride-height
+  driven GO and STOP.
+- Power-cycle the board and restart the apps: both bonds hold (C3).
 - Run every claim's falsifier as a test, not a demo: try to make
   C1 to C5 fail, and record what actually happened.
 - Exit proof: results written into docs/ with the claim statuses in
   specs/001-dual-peripheral/aee-claims.json updated to match the
   evidence, no further.
 
-## Stage F: Close-out
+## Stage G: Close-out
 
 - Final slop pass over the repo; build notes and findings brought
   current; the plan marked complete stage by stage.
