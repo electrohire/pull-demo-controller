@@ -147,12 +147,12 @@ async def run_m3(address):
         r = await term.cmd("close RF", wait_for=lambda l: l.startswith("RF OK closed"))
         ok &= verdict("M3a", r is not None, "CLOSE RF answered")
         r = await term.cmd("status RF", wait_for=lambda l: l.startswith("RF state:"))
-        ok &= verdict("M3b", r is not None and "stopped" in r[1],
+        ok &= verdict("M3b", r is not None and "idle" in r[1],
                       f"RF stopped after its CLOSE: {r[1] if r else 'no reply'}")
         r = await term.cmd("status LF", wait_for=lambda l: l.startswith("LF state:"))
         ok &= verdict("M3c", r is not None and "running" in r[1],
                       f"LF still running after RF CLOSE: {r[1] if r else 'no reply'}")
-        r = await term.cmd("ping LF", wait_for=lambda l: l == "LF OK pong")
+        r = await term.cmd("ping LF", wait_for=lambda l: l == "LF pong")
         ok &= verdict("M3d", r is not None, "LF still answers commands")
         await term.cmd("stop LF", wait_for=lambda l: l.startswith("LF OK"))
     finally:
@@ -216,9 +216,9 @@ async def run_m6(address):
                        wait_for=lambda l: l == "RF OK auth")
         await term.cmd("passwd RF 2468", wait_for=lambda l: l.startswith("RF OK"))
         await term.cmd("runout RF 45000", wait_for=lambda l: l.startswith("RF OK"))
-        r = await term.cmd("status RF", wait_for=lambda l: l.startswith("RF run-timeout:"))
+        r = await term.cmd("status RF", wait_for=lambda l: l.startswith("RF runout:"))
         print(f"M6 setup: {r[1] if r else 'no status reply'}; RF code is now "
-              f"2468 and run-timeout 45000. Power-cycle the board (ESP32-pulsed "
+              f"2468 and runout 45000. Power-cycle the board (ESP32-pulsed "
               f"route), then run: mux_bench.py m6-verify", flush=True)
     finally:
         await client.disconnect()
@@ -235,9 +235,9 @@ async def run_m6_verify(address):
                       "factory code no longer auths RF after the cycle")
         r = await term.cmd("auth RF 2468", wait_for=lambda l: l == "RF OK auth")
         ok &= verdict("M6b", r is not None, "stored code 2468 auths RF after the cycle")
-        r = await term.cmd("status RF", wait_for=lambda l: l.startswith("RF run-timeout:"))
+        r = await term.cmd("status RF", wait_for=lambda l: l.startswith("RF runout:"))
         ok &= verdict("M6c", r is not None and "45000" in r[1],
-                      f"run-timeout survived: {r[1] if r else 'no reply'}")
+                      f"runout survived: {r[1] if r else 'no reply'}")
         # Restore the factory state for the next runs.
         await term.cmd("passwd RF 0001", wait_for=lambda l: l.startswith("RF OK"))
         await term.cmd("runout RF 60000", wait_for=lambda l: l.startswith("RF OK"))

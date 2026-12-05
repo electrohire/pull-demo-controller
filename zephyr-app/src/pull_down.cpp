@@ -253,7 +253,24 @@ static void tx_line(const char *tag, const char *text)
 	for (size_t off = 0; off < n; off += chunk) {
 		uint16_t len = (uint16_t)((n - off) > chunk ? chunk : (n - off));
 
-		(void)bt_gatt_notify(conn, tx_attr, payload + off, len);
+		/* The ACL TX pool is 3 buffers deep, so a multi-line
+		 * reply burst (status prints six lines) outruns it:
+		 * bt_gatt_notify then fails -ENOMEM and the line is
+		 * lost. Wait for a buffer instead of dropping the
+		 * line: retry for up to ~200 ms per chunk, which the
+		 * connection interval drains several times over. Any
+		 * other error (link gone) still drops the line.
+		 * Proven on the bench 2026-12-05 (Stage H Phase 4):
+		 * without the retry, status replies arrived truncated
+		 * at exactly the pool depth. */
+		int err = -ENOMEM;
+
+		for (int tries = 0; tries < 40 && err == -ENOMEM; tries++) {
+			err = bt_gatt_notify(conn, tx_attr, payload + off, len);
+			if (err == -ENOMEM) {
+				k_msleep(5);
+			}
+		}
 	}
 }
 

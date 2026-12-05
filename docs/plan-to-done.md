@@ -228,6 +228,46 @@ proceed.
   specs/001-dual-peripheral/aee-claims.json updated to match the
   evidence, no further.
 
+## Stage H: Multiplexed terminal (Spec 002) — bench proof DONE 2026-12-05, two CHMS defects open
+
+Commissioned by the owner's multiplex decision of 2026-12-05
+(one encrypted connection, two independently authenticated
+corner sessions), after the two-link experiments closed
+(section 17 on main). Phases 1 to 3 built the spec, the
+firmware, and the app wrapper; Phase 4 ran the bench proof
+(bench log section 18).
+
+- C2 disposition: superseded by the owner's 2026-12-05
+  multiplex decision; the underlying controller defect record
+  (sections 14–15, Espressif issue #19564) stands.
+- Claims M1 to M6 are all supported on the bench evidence:
+  independent per-corner auth on one connection (M1), no
+  cross-corner actuation at the pins by the register stream
+  (M2), CLOSE stopping only its corner (M3), link loss
+  stopping both corners with both timings measured (M4),
+  lease expiry stopping a silent app's corner at its 3000 ms
+  bound (M5), and the single bond plus per-corner settings
+  surviving a power cycle (M6). The companion ESP32 image
+  closed the section 16.6 register-stream transport gap.
+- Two firmware defects were found by the proof and fixed:
+  the BT RX stack overflow that faulted every corner command
+  (CONFIG_BT_RX_STACK_SIZE 1200 to 3072) and the silently
+  dropped reply lines past the 3-deep ACL TX pool (bounded
+  -ENOMEM retry in tx_line).
+- Two CHMS v37 defects are recorded open (bench log 18.6):
+  the first-attach ordering that loses the auth trigger, and
+  the untagged stop sent before the session is ready. The
+  app's steady path (one connection, both corners authed,
+  both cards Ready) is proven. The pull-down-via-CHMS item of
+  the definition of done closes for the multiplexed board
+  when those two are fixed and re-proven.
+- Board state at the stage's close: the owner's 09:24 ET
+  order stopped board operations and assigned the tower board
+  carrying the multiplex build to an Arduino-stack restore by
+  another agent; the board was left in the verified multiplex
+  product configuration (bench log 18.7) for that restore to
+  take over.
+
 ## Stage G: Close-out
 
 - The rename and slop pass ordered on 2026-12-04 ran on
