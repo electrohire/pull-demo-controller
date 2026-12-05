@@ -138,8 +138,11 @@ its SDK requirements pinned) is where the product lives:
 
 ## Stage E: Bench bring-up (hardware gate)
 
-Owner of the gate: Tristen (a spare R4 with an Iono, powered, with
-USB access; the tower bench boards serve when the tower is on).
+The bench stack, an Iono Uno with an Arduino UNO R4 WiFi, is
+connected to tower-compute by USB (owner, 2026-12-04), the same
+machine that hosts the Pixel 6. Flashing and bench work run from
+the tower. The only remaining gate is tower-compute being powered
+on; no hardware setup is owed by anyone.
 
 - Flash the ESP32-S3 HCI controller firmware (ESP download mode),
   then the Zephyr application to the RA4M1.
