@@ -84,7 +84,22 @@ TERMINAL.md, SECURITY.md), which gate motion and settings changes
 only, not every command but `auth`. Build-verified only; the
 behavior claims are bench work in Stages E and F.
 
-## Stage C: Device Admin as the test tool (app, software only)
+## Stage C: Device Admin as the test tool (app, software only) — DONE
+
+Closed 2026-12-04, crscale commit 40fb91e4, app version 1.4.1
+staged (not swapped in). Root cause of the classification defect:
+the scan-time rule required the Nordic UART Service UUID in the
+scan record's service list, which macOS scans routinely omit, so
+genuine lifts classified as "other" and took the scale path. The
+fix classifies deterministically from the advertised name. Two
+corrections the code forced: the Route B firmware serves its
+terminal on the console service, not the Nordic UART Service, so
+Device Admin now accepts either service after GATT discovery; and
+CRP_P_ connects skip the Arduino boards' bond drop, because this
+firmware keeps its bonds by design. Suites: 1011 passed, the same
+3 pre-existing environmental failures as the baseline (Node is not
+installed on that Mac), zero regressions; harness 22 of 22. The
+detail is in the crscale repo's record.
 
 Device Admin stays a single-session tool. What it needs for this
 program, in the crscale repo under its existing test discipline:
