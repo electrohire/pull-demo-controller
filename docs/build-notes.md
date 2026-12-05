@@ -32,5 +32,8 @@ copy its source into this repo.
    HCI. Spec C1 needs 2. Proven or killed by the Phase 1 bench test.
 2. Zephyr RA pinctrl values for SCI1 on P501/P502 (see the overlay
    file's VERIFY note).
-3. ESP-IDF Kconfig symbol names for the HCI UART pins and flow
-   control, to finish `esp32-controller/sdkconfig.defaults.esp32s3`.
+3. ~~ESP-IDF Kconfig symbol names for the HCI UART pins and flow
+   control~~ Done 2026-12-04: symbols verified against
+   `components/bt/controller/esp32c3/Kconfig.in` (covers the S3) and
+   pinned in `esp32-controller/sdkconfig.defaults.esp32s3`; the
+   controller firmware builds clean for esp32s3.

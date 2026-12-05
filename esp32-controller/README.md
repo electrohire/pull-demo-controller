@@ -27,10 +27,10 @@ RA4M1's RESET line. Verify every row before flashing:
 | HW flow control | **disabled** | RTS/CTS are not wired between the chips |
 | Vendor-specific HCI commands | disabled (default) | Required for a third-party host stack |
 
-The exact Kconfig symbol names for the pin and flow-control settings
-live in ESP-IDF's Bluetooth controller Kconfig and are pinned in
-`sdkconfig.defaults.esp32s3` once verified against the staged ESP-IDF
-tree.
+The Kconfig symbols are pinned in `sdkconfig.defaults.esp32s3`,
+verified against `components/bt/controller/esp32c3/Kconfig.in` in
+ESP-IDF master (that controller Kconfig covers the ESP32-S3). The
+firmware builds clean from these files; see `docs/build-notes.md`.
 
 ## Flashing and restore
 
