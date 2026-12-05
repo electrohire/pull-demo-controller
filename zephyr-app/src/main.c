@@ -162,6 +162,50 @@ static int create_advertiser(uint8_t id)
 }
 
 /* ------------------------------------------------------------------ */
+/* Advertising restart after a disconnect                              */
+/* ------------------------------------------------------------------ */
+
+/* The restart cannot run inside the disconnected() callback.
+ * Zephyr notifies the application from the connection's deferred
+ * work, before the final unref that returns the connection object
+ * to the pool; and every running connectable advertiser holds a
+ * pre-allocated connection object of its own (le_adv_start_add_conn
+ * in the host). With BT_MAX_CONN == IDENTITY_COUNT the pool is
+ * therefore exhausted at callback time, an immediate
+ * bt_le_ext_adv_start() fails with -ENOMEM, and the identity stays
+ * dark until reboot (bench log section 10). Defer the restart to
+ * the system workqueue: by the first attempt the disconnecting
+ * connection has been released. A failed attempt is retried a
+ * bounded number of times and the outcome is logged either way. */
+#define ADV_RESTART_DELAY_MS 100
+#define ADV_RESTART_MAX_TRIES 10
+
+static struct k_work_delayable adv_restart_work[IDENTITY_COUNT];
+static uint8_t adv_restart_tries[IDENTITY_COUNT];
+
+static void adv_restart_handler(struct k_work *work)
+{
+	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
+	uint8_t id = (uint8_t)(dwork - adv_restart_work);
+	int err = start_advertising(id);
+
+	if (!err) {
+		adv_restart_tries[id] = 0;
+		return;
+	}
+	if (++adv_restart_tries[id] < ADV_RESTART_MAX_TRIES) {
+		LOG_WRN("identity %u: adv restart try %u failed (%d), retrying",
+			id, adv_restart_tries[id], err);
+		(void)k_work_reschedule(&adv_restart_work[id],
+					K_MSEC(ADV_RESTART_DELAY_MS));
+	} else {
+		LOG_ERR("identity %u: adv restart gave up after %u tries (%d)",
+			id, ADV_RESTART_MAX_TRIES, err);
+		adv_restart_tries[id] = 0;
+	}
+}
+
+/* ------------------------------------------------------------------ */
 /* Connection callbacks                                                */
 /* ------------------------------------------------------------------ */
 
@@ -187,7 +231,11 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		LOG_INF("disconnected: identity %u (reason %u)", info.id, reason);
 		/* Stop this identity's motor before anything else. */
 		lift_on_disconnect(info.id);
-		start_advertising(info.id);
+		/* Restart this identity's advertising, deferred off
+		 * the callback (see the restart block above). */
+		adv_restart_tries[info.id] = 0;
+		(void)k_work_reschedule(&adv_restart_work[info.id],
+					K_MSEC(ADV_RESTART_DELAY_MS));
 	}
 }
 
@@ -244,12 +292,17 @@ int main(void)
 		}
 	}
 
+	/* Advertising restart work items, submitted from the
+	 * disconnected() callback. */
+	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
+		k_work_init_delayable(&adv_restart_work[i], adv_restart_handler);
+	}
+
 	err = bt_enable(NULL);
 	if (err) {
 		LOG_ERR("bt_enable failed (%d)", err);
 		return err;
 	}
-
 	if (IS_ENABLED(CONFIG_SETTINGS)) {
 		settings_load();
 	}
