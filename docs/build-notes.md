@@ -26,6 +26,16 @@ here is original code written against the Zephyr Bluetooth APIs. The
 sample informed the configuration pattern and the design only; do not
 copy its source into this repo.
 
+## ESP32 controller build (2026-12-04)
+
+The ESP-IDF `controller_hci_uart` example builds clean for esp32s3
+with this repo's sdkconfig (build exit 0). The compiled configuration
+was verified in the generated sdkconfig: UART port 1, 115200 baud,
+flow control off, TX GPIO5, RX GPIO6 (the dangerous TX GPIO4 default
+is not in effect). Application binary 390,448 bytes, SHA-256
+a1b46a2b1338663d... Build tree (not in git):
+`~/workspace/akash-lift/route-b/build-esp32/controller_hci_uart`.
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over
