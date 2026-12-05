@@ -202,11 +202,32 @@ on; no hardware setup is owed by anyone.
 
 ## Stage F: Integration proof (hardware gate, same board as E)
 
-Status 2026-12-05: the items that need two simultaneous
-connections from one central are blocked on the ESP32-S3
-controller defect recorded in the status addendum; they wait
-on the changed-controller decision. The remaining items
-proceed.
+Status 2026-12-05: Stage F ran; its record is bench log
+section 16. C1 was re-verified on the final build
+(MAX_PAIRED=8, clean bond store) and C3 is supported:
+every bond created in the stage survived a power cycle
+and reconnected on its stored key. The CHMS leg proved
+the RF corner end to end from the phone (connect, auth,
+release run, stop; GO is disabled without a live ride
+height, as designed); the LF corner is blocked by a
+phone-to-LF pairing failure that reproduces in every
+geometry and is not the board's SMP (section 16.3), on
+top of the C2 same-central block on any dual hold. C4
+and C5 are proven at the terminal level and stay draft:
+the register stream that would discharge their
+relay-latch falsifiers cannot reach the host in the
+product configuration (section 16.6). The Device Admin
+items and the CRScale regression did not run: the staged
+1.4.3 build needed a Bluetooth permission grant on the
+Mac that only the owner can click (and its bundle was
+missing the Bluetooth usage keys; repaired in the staged
+bundle, build-config fix still owed in crscale). The
+disposable 1.4.3 instance is left running on the Mac so
+those three items can be picked up the moment the grant
+lands (section 16.7). The items that need two
+simultaneous connections from one central remain blocked
+on the ESP32-S3 controller defect recorded in the status
+addendum; they wait on the changed-controller decision.
 
 - Through Device Admin on the Mac, one identity at a time: scan,
   classify, connect, auth, run each motor channel with the real
