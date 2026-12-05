@@ -149,8 +149,15 @@ USB access; the tower bench boards serve when the tower is on).
 
 ## Stage G: Close-out
 
-- Final slop pass over the repo; build notes and findings brought
-  current; the plan marked complete stage by stage.
+- Slop check over everything this plan produced, in all three
+  places it lives: this repository, the Device Admin changes in the
+  crscale repo, and the CHMS branch. Every claim in every document
+  and commit checked against its evidence, stale statements and
+  leftover placeholder markers removed, names and numbers
+  consistent across files, nothing asserted that the bench record
+  does not show. The plan is not done until this pass is done.
+- Build notes and findings brought current; the plan marked
+  complete stage by stage.
 - A status note to Brett Barker drafted for Tristen's approval
   (nothing is sent without his approval of the exact text).
 - PRI stance unchanged throughout: v0.7.0 stays the show firmware
