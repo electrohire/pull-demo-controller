@@ -37,24 +37,17 @@ this repository:
    (restore, verify normal Arduino use, reflash the HCI firmware,
    re-verify item 1).
 
-## Stage A: Settings persistence (firmware, software only)
+## Stage A: Settings persistence (firmware, software only) — DONE
 
-The current Zephyr build has no settings backend, so bonds cannot
-survive a power cycle. Fix that before any flashing, or C3 fails at
-the bench.
-
-- Enable the RA flash path in the app overlay: the Zephyr tree has
-  the RA HP flash driver and FACI bindings; the UNO R4 board
-  definition maps code flash read-only and does not describe the
-  RA4M1 data flash at all. Other Renesas boards in the tree define a
-  storage partition; follow their pattern.
-- Add a storage partition, select NVS (or FCB) as the settings
-  backend in prj.conf.
-- Exit proof: build clean; the generated .config shows a real
-  settings backend (not CONFIG_SETTINGS_NONE) and the generated
-  devicetree shows the storage partition. RAM is at 84 percent
-  before this stage; watch the build's RAM figure and trim logging
-  if the stage pushes it over.
+Closed 2026-12-04, commit ea0287a. Build clean with
+CONFIG_SETTINGS_NVS and a storage partition on the data flash;
+persistence is build-verified, not yet bench-proven (the C3 proof
+belongs to Stages E and F). Two premises in the original stage text
+were wrong and were corrected on evidence: the RA4M1 is a Flash LP
+part, not HP (the HAL feature header says so), so the LP flash
+driver is the path; and the RA4M1 devicetree already describes the
+data flash, so the app adds only the storage partition, following
+the ek_ra2a1 pattern. Details in docs/build-notes.md.
 
 ## Stage B: Lift firmware port (firmware, software only)
 
