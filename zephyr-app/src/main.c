@@ -9,8 +9,9 @@
  * Identity 0 advertises as the RF corner, identity 1 as the LF corner.
  * Each identity has its own advertiser, its own bonding, and its own
  * connection. A write to the console characteristic is routed by the
- * connection's identity, which is how Phase 2 maps a session to a motor
- * channel. The GATT database itself is shared (that is how Zephyr works);
+ * connection's identity to that identity's lift channel (lift.cpp):
+ * identity 0 drives the RF motor channel, identity 1 the LF channel.
+ * The GATT database itself is shared (that is how Zephyr works);
  * session independence comes from the separate connections.
  *
  * Written from scratch against the Zephyr Bluetooth APIs. The config
@@ -29,23 +30,20 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 
+#include "lift.h"
+
 LOG_MODULE_REGISTER(dual_peripheral, LOG_LEVEL_INF);
 
-#define IDENTITY_COUNT 2
-
-/* Product names. For the lift controller these follow the customer's
- * CRP_P_XXXX_XX convention: system id 0001, corners RF and LF. */
-static const char *const identity_names[IDENTITY_COUNT] = {
-	"CRP_P_0001_RF",
-	"CRP_P_0001_LF",
-};
+#define IDENTITY_COUNT LIFT_IDENTITY_COUNT
 
 static struct bt_le_ext_adv *advertisers[IDENTITY_COUNT];
 
 /* ------------------------------------------------------------------ */
-/* Console service: one writable characteristic. The write callback    */
-/* receives the connection, so the handler knows which identity (and  */
-/* therefore which motor channel) the command belongs to.             */
+/* Console service: the lift terminal. RX carries command lines from  */
+/* the central, TX notifies reply lines back, and both are routed by  */
+/* the connection's identity to that identity's lift channel. The     */
+/* characteristics require an encrypted link, as in the shipping      */
+/* firmware.                                                          */
 /* ------------------------------------------------------------------ */
 
 static ssize_t console_write(struct bt_conn *conn,
@@ -56,24 +54,42 @@ static ssize_t console_write(struct bt_conn *conn,
 	struct bt_conn_info info;
 	int err = bt_conn_get_info(conn, &info);
 
-	LOG_INF("console write: identity %u, %u bytes: %.*s",
-		err == 0 ? info.id : 0, len, len, (const char *)buf);
+	(void)attr;
+	(void)offset;
+	(void)flags;
+	if (err || info.id >= IDENTITY_COUNT) {
+		return len;
+	}
+	return lift_on_write(info.id, conn, (const uint8_t *)buf, len);
+}
 
-	/* Phase 2: hand the line to this identity's motor channel. */
-	return len;
+static void console_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
+{
+	(void)attr;
+	if (value == BT_GATT_CCC_NOTIFY) {
+		lift_on_ccc_changed();
+	}
 }
 
 static struct bt_uuid_128 console_svc_uuid =
 	BT_UUID_INIT_128(BT_UUID_128_ENCODE(0x43525001, 0x4c49, 0x4654, 0x8000, 0x000000000001));
-static struct bt_uuid_128 console_chr_uuid =
+static struct bt_uuid_128 console_rx_uuid =
 	BT_UUID_INIT_128(BT_UUID_128_ENCODE(0x43525001, 0x4c49, 0x4654, 0x8000, 0x000000000002));
+static struct bt_uuid_128 console_tx_uuid =
+	BT_UUID_INIT_128(BT_UUID_128_ENCODE(0x43525001, 0x4c49, 0x4654, 0x8000, 0x000000000003));
 
 BT_GATT_SERVICE_DEFINE(console_svc,
 	BT_GATT_PRIMARY_SERVICE(&console_svc_uuid),
-	BT_GATT_CHARACTERISTIC(&console_chr_uuid.uuid,
+	BT_GATT_CHARACTERISTIC(&console_rx_uuid.uuid,
 			       BT_GATT_CHRC_WRITE | BT_GATT_CHRC_WRITE_WITHOUT_RESP,
 			       BT_GATT_PERM_WRITE_ENCRYPT,
 			       NULL, console_write, NULL),
+	BT_GATT_CHARACTERISTIC(&console_tx_uuid.uuid,
+			       BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+			       BT_GATT_PERM_READ_ENCRYPT,
+			       NULL, NULL, NULL),
+	BT_GATT_CCC(console_ccc_changed,
+		    BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT),
 );
 
 /* ------------------------------------------------------------------ */
@@ -83,7 +99,7 @@ BT_GATT_SERVICE_DEFINE(console_svc,
 static int start_advertising(uint8_t id)
 {
 	struct bt_le_ext_adv *adv = advertisers[id];
-	const char *name = identity_names[id];
+	const char *name = lift_identity_name(id);
 
 	struct bt_data ad[] = {
 		BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
@@ -137,6 +153,7 @@ static void connected(struct bt_conn *conn, uint8_t err)
 	}
 	if (bt_conn_get_info(conn, &info) == 0) {
 		LOG_INF("connected: identity %u", info.id);
+		lift_on_connect(info.id, conn);
 	}
 }
 
@@ -146,7 +163,8 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 
 	if (bt_conn_get_info(conn, &info) == 0 && info.id < IDENTITY_COUNT) {
 		LOG_INF("disconnected: identity %u (reason %u)", info.id, reason);
-		/* Phase 2: stop this identity's motor here. */
+		/* Stop this identity's motor before anything else. */
+		lift_on_disconnect(info.id);
 		start_advertising(info.id);
 	}
 }
@@ -161,6 +179,18 @@ BT_CONN_CB_DEFINE(conn_callbacks) = {
 int main(void)
 {
 	int err;
+
+	/* Relays idle off and limit inputs live before Bluetooth. */
+	lift_gpio_init();
+
+	/* Hand the lift adapter the TX attribute it notifies on. */
+	for (size_t i = 0; i < console_svc.attr_count; i++) {
+		if (bt_uuid_cmp(console_svc.attrs[i].uuid,
+				&console_tx_uuid.uuid) == 0) {
+			lift_bind_tx(&console_svc.attrs[i]);
+			break;
+		}
+	}
 
 	err = bt_enable(NULL);
 	if (err) {
@@ -189,6 +219,10 @@ int main(void)
 			return -EIO;
 		}
 	}
+
+	/* Per-identity run timeouts and access codes, now that the
+	 * identities exist and settings are loaded. */
+	lift_settings_init();
 
 	for (uint8_t i = 0; i < IDENTITY_COUNT; i++) {
 		err = create_advertiser(i);

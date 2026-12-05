@@ -3,4 +3,4 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(uno_r4_dual_ble_peripheral)
 
-target_sources(app PRIVATE src/main.c)
+target_sources(app PRIVATE src/main.c src/lift.cpp)

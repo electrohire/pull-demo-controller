@@ -86,6 +86,38 @@ up from 84 percent before this stage).
 This is build-verified only. Bond survival across an actual power
 cycle is claim C3 and is proven at the bench, not here.
 
+## Stage B: lift firmware port (2026-12-04)
+
+The console service is now the lift terminal, per identity. Full
+record in docs/lift-port.md; the short version:
+
+- `src/Shell.h` is the lift repo's terminal core with one patch
+  (session gate state moved into the struct; two sessions run at
+  once). `src/lift.cpp` is the Zephyr adapter behind its ops table:
+  per-channel motor sequencing on delayed work (50 ms relay settle,
+  500 ms direction dead time), limit polling at 5 ms with the Iono
+  debounce intervals, per-identity runout and access code in
+  settings (`lift/<id>/runout`, `lift/<id>/code`), disconnect stop
+  per channel. The console service gained the TX notify
+  characteristic (`...0003`); RX writes route by the connection's
+  identity and replies go only to the owning connection.
+- Pins are gpio specs on `&arduino_header` in the app overlay
+  (zephyr,user node), resolved through the board's gpio-map; relay
+  outputs are driven off before Bluetooth starts. The mapping
+  table is in docs/lift-port.md.
+- Two build facts worth keeping: Zephyr 4.5's C++ switch is
+  CONFIG_CPP (CONFIG_CPLUSPLUS does not exist), and Shell.h's
+  `strncasecmp` needs `<strings.h>` under Zephyr's libc, included
+  from lift.cpp.
+- RAM: the port first built at 97.69 percent, over the 95 percent
+  ceiling. Trims in prj.conf (log default level to warning, log
+  ring 512, log thread stack 512, ISR stack 1024) brought it to
+  92.22 percent. Final sizes: FLASH 157,280 of 240 KB (64.00
+  percent), RAM 30,220 of 32 KB. Build exit 0.
+
+Build-verified only, like Stage A. The behavior claims (C4, C5)
+are proven at the bench in Stages E and F.
+
 ## Known open items before first flash
 
 1. ESP32-S3 controller: maximum extended advertising set count over

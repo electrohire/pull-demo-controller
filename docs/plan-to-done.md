@@ -49,7 +49,7 @@ driver is the path; and the RA4M1 devicetree already describes the
 data flash, so the app adds only the storage partition, following
 the ek_ra2a1 pattern. Details in docs/build-notes.md.
 
-## Stage B: Lift firmware port (firmware, software only)
+## Stage B: Lift firmware port (firmware, software only) — DONE
 
 Port the shipping lift controller's behavior (v0.7.0 semantics) into
 the Zephyr app, per identity:
@@ -73,6 +73,16 @@ the Zephyr app, per identity:
 - Exit proof: build clean; the command routing and safety rules
   reviewed line by line against spec R4 and R5 and the v0.7.0
   terminal documentation.
+
+Done 2026-12-04: build exit 0 (FLASH 157,280 of 240 KB, RAM 30,220
+of 32 KB, 92.22 percent, under the 95 percent ceiling). The port
+record, pin mapping table, command cross-check and deviations are
+in docs/lift-port.md; build facts in docs/build-notes.md. One
+correction to this stage's working summary, recorded in
+docs/lift-port.md: the auth gate follows the sources (Shell.h,
+TERMINAL.md, SECURITY.md), which gate motion and settings changes
+only, not every command but `auth`. Build-verified only; the
+behavior claims are bench work in Stages E and F.
 
 ## Stage C: Device Admin as the test tool (app, software only)
 
