@@ -25,7 +25,6 @@ RA4M1's RESET line. Verify every row before flashing:
 | RX pin | GPIO6 | From RA4M1 P501 (SCI1 TX) |
 | Baud | 115200 | Matches the board link; also the example default |
 | HW flow control | **disabled** | RTS/CTS are not wired between the chips |
-| Vendor-specific HCI commands | disabled (default) | Required for a third-party host stack |
 
 The Kconfig symbols are pinned in `sdkconfig.defaults.esp32s3`,
 verified against `components/bt/controller/esp32c3/Kconfig.in` in
@@ -35,7 +34,7 @@ firmware builds clean from these files; see `docs/build-notes.md`.
 ## Flashing and restore
 
 Flashing uses ESP download mode on the R4 (the documented Arduino
-procedure). The stock bridge firmware can be restored at any time with
-the documented espflash procedure, returning the board to normal
-Arduino use. Record the restore proof for the Phase 1 board in
-`../docs/` when it is done.
+procedure). Arduino also documents an espflash procedure that restores
+the stock bridge firmware; proving that restore on the Phase 1 board
+is a Phase 1 deliverable, and it has not been done yet. Record the
+restore proof in `../docs/` when it is done.
